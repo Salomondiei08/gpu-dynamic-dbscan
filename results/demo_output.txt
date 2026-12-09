@@ -1,0 +1,33 @@
+data: 2000 memories x 64 dims, device: cuda, eps=0.03, min_samples=15
+
+A  CPU batch (scikit-learn) on all memories
+   8 clusters, 200 noise in 276.8 ms
+
+B  GPU batch (full rerun on the GPU)
+   80.3 ms
+   check vs full rerun (sklearn): exact=True  ARI(core)=1.0000  -> 8 clusters, 200 noise   [B]
+
+D  GPU incremental insertion: start with the oldest 75%, add the newest 25% in 5 batches
+   + 100 memories:    48.4 ms, clusters now 8
+   + 100 memories:     3.3 ms, clusters now 8
+   + 100 memories:     2.9 ms, clusters now 8
+   + 100 memories:     2.9 ms, clusters now 8
+   + 100 memories:     2.9 ms, clusters now 8
+   check vs full rerun (sklearn): exact=True  ARI(core)=1.0000  -> 8 clusters, 200 noise   [D]
+
+E  GPU deletion (forgetting): remove the 40% oldest memories in 4 batches
+   - 200 memories:     6.6 ms, clusters 8 -> 8, clusters hit 8, pieces split off 0
+   - 200 memories:     5.3 ms, clusters 8 -> 8, clusters hit 8, pieces split off 0
+   - 200 memories:     4.5 ms, clusters 8 -> 8, clusters hit 8, pieces split off 0
+   - 200 memories:     4.6 ms, clusters 8 -> 8, clusters hit 8, pieces split off 0
+   check vs full rerun (sklearn): exact=True  ARI(core)=1.0000  -> 8 clusters, 129 noise   [E]
+
+E  GPU deletion that SPLITS a topic: forget the middle part of the biggest cluster
+   cluster 0 had 225 memories; forgetting the middle 45
+   4.1 ms, split search mode=rebuild, clusters 8 -> 9
+   check vs full rerun (sklearn): exact=True  ARI(core)=1.0000  -> 9 clusters, 200 noise   [E split]
+
+C  CPU incremental (one point at a time) for comparison, same insert + delete
+   exact vs full rerun: True
+
+All versions agree with a full DBSCAN rerun.

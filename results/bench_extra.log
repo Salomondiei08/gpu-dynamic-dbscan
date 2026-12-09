@@ -1,0 +1,75 @@
+== real data, setting main: eps=0.4 min_samples=10, N=17144, dim=384
+[N=17144] clusters=50  fit 0.433s
+   A sklearn 2.06s ; B vs A: {'core_equal': True, 'noise_equal': True, 'ari_core': 1.0, 'ari_all': 0.9998783118470622, 'exact': True}
+   insert b=    1  inc      2.93 ms | gpu rerun     47.08 ms | x  16.1 | affected 2 | exact True (ARIcore 1.0000) | peak 50 MB | sklearn x702
+   delete b=    1  inc      0.98 ms | gpu rerun     46.72 ms | x  47.6 | affected 0 | exact True (ARIcore 1.0000) | peak 8 MB | auto chose none | seeded 0.9 ms | rebuild 0.9 ms | k 0 seeds 0 rounds 0 | sklearn x2097
+   insert b=   10  inc      3.08 ms | gpu rerun     47.44 ms | x  15.4 | affected 12 | exact True (ARIcore 1.0000) | peak 50 MB | sklearn x669
+   delete b=   10  inc      4.97 ms | gpu rerun     46.75 ms | x   9.4 | affected 505 | exact True (ARIcore 1.0000) | peak 51 MB | auto chose rebuild | seeded 6.4 ms | rebuild 3.8 ms | k 173 seeds 13 rounds 1 | sklearn x415
+   insert b=  100  inc      3.19 ms | gpu rerun     47.71 ms | x  15.0 | affected 108 | exact True (ARIcore 1.0000) | peak 51 MB | sklearn x646
+   delete b=  100  inc      5.34 ms | gpu rerun     46.53 ms | x   8.7 | affected 1569 | exact True (ARIcore 1.0000) | peak 135 MB | auto chose rebuild | seeded 9.1 ms | rebuild 4.9 ms | k 662 seeds 91 rounds 2 | sklearn x386
+   insert b= 1000  inc      6.62 ms | gpu rerun     52.28 ms | x   7.9 | affected 1074 | exact True (ARIcore 1.0000) | peak 212 MB | sklearn x311
+   delete b= 1000  inc      7.46 ms | gpu rerun     44.08 ms | x   5.9 | affected 2569 | exact True (ARIcore 1.0000) | peak 258 MB | auto chose rebuild | seeded 11.5 ms | rebuild 7.1 ms | k 931 seeds 584 rounds 2 | sklearn x276
+    {'clusters': 50, 'noise_frac': 0.8177788147456836, 'largest': 611}
+    float64 vs sklearn: {'core_equal': True, 'noise_equal': True, 'ari_core': 1.0, 'ari_all': 0.9998783118470622, 'exact': True} | float32 boundary flips: 0
+   window incremental: mean 8.7 ms/step vs full rerun 41.0 ms | final exact=True fallbacks=0
+   window incremental+fallback: mean 8.7 ms/step vs full rerun 40.9 ms | final exact=True fallbacks=0
+== real data, setting dense: eps=0.45 min_samples=10, N=17144, dim=384
+[N=17144] clusters=42  fit 0.050s
+   A sklearn 2.14s ; B vs A: {'core_equal': True, 'noise_equal': False, 'ari_core': 1.0, 'ari_all': 0.9983136093717769, 'exact': False}
+   insert b=    1  inc      2.96 ms | gpu rerun     45.40 ms | x  15.4 | affected 1 | exact True (ARIcore 1.0000) | peak 50 MB | sklearn x725
+   delete b=    1  inc      2.57 ms | gpu rerun     45.21 ms | x  17.6 | affected 0 | exact True (ARIcore 1.0000) | peak 8 MB | auto chose none | seeded 0.9 ms | rebuild 1.6 ms | k 0 seeds 0 rounds 0 | sklearn x833
+   insert b=   10  inc      3.10 ms | gpu rerun     45.60 ms | x  14.7 | affected 10 | exact True (ARIcore 1.0000) | peak 50 MB | sklearn x692
+   delete b=   10  inc      8.10 ms | gpu rerun     45.03 ms | x   5.6 | affected 4143 | exact True (ARIcore 1.0000) | peak 324 MB | auto chose rebuild | seeded 10.9 ms | rebuild 8.3 ms | k 1955 seeds 50 rounds 3 | sklearn x265
+   insert b=  100  inc      3.23 ms | gpu rerun     46.03 ms | x  14.3 | affected 119 | exact True (ARIcore 1.0000) | peak 51 MB | sklearn x664
+   delete b=  100  inc      9.53 ms | gpu rerun     44.75 ms | x   4.7 | affected 5814 | exact True (ARIcore 1.0000) | peak 455 MB | auto chose rebuild | seeded 12.1 ms | rebuild 9.2 ms | k 2743 seeds 367 rounds 3 | sklearn x225
+   insert b= 1000  inc      6.88 ms | gpu rerun     50.45 ms | x   7.3 | affected 1151 | exact True (ARIcore 1.0000) | peak 224 MB | sklearn x311
+   delete b= 1000  inc     10.87 ms | gpu rerun     42.72 ms | x   3.9 | affected 5953 | exact True (ARIcore 1.0000) | peak 505 MB | auto chose rebuild | seeded 15.0 ms | rebuild 10.4 ms | k 2636 seeds 1711 rounds 3 | sklearn x197
+    {'clusters': 42, 'noise_frac': 0.614034064395707, 'largest': 4100}
+    float64 vs sklearn: {'core_equal': True, 'noise_equal': True, 'ari_core': 1.0, 'ari_all': 0.9984592862724733, 'exact': True} | float32 boundary flips: 1
+   window incremental: mean 11.6 ms/step vs full rerun 39.9 ms | final exact=True fallbacks=0
+   window incremental+fallback: mean 11.6 ms/step vs full rerun 39.9 ms | final exact=True fallbacks=0
+== dimension 64: N=40000, jitter=0.0100
+[N=40000] clusters=100  fit 0.134s
+   A sklearn 7.24s ; B vs A: {'core_equal': True, 'noise_equal': True, 'ari_core': 1.0, 'ari_all': 1.0, 'exact': True}
+   insert b=    1  inc      3.21 ms | gpu rerun    132.17 ms | x  41.2 | affected 1 | exact True (ARIcore 1.0000) | peak 20 MB | sklearn x2257
+   delete b=    1  inc      3.95 ms | gpu rerun    132.50 ms | x  33.5 | affected 358 | exact True (ARIcore 1.0000) | peak 9 MB | auto chose rebuild | seeded 5.8 ms | rebuild 3.4 ms | k 358 seeds 49 rounds 1 | sklearn x1830
+   insert b=   10  inc      3.16 ms | gpu rerun    132.09 ms | x  41.9 | affected 10 | exact True (ARIcore 1.0000) | peak 21 MB | sklearn x2292
+   delete b=   10  inc      4.45 ms | gpu rerun    132.22 ms | x  29.7 | affected 2871 | exact True (ARIcore 1.0000) | peak 72 MB | auto chose rebuild | seeded 6.3 ms | rebuild 3.9 ms | k 2871 seeds 526 rounds 1 | sklearn x1628
+   insert b=  100  inc      3.41 ms | gpu rerun    132.32 ms | x  38.8 | affected 100 | exact True (ARIcore 1.0000) | peak 49 MB | sklearn x2122
+   delete b=  100  inc     20.28 ms | gpu rerun    131.89 ms | x   6.5 | affected 14810 | exact True (ARIcore 1.0000) | peak 386 MB | auto chose seeded | seeded 19.6 ms | rebuild 22.6 ms | k 20775 seeds 4889 rounds 4 | sklearn x357
+   insert b= 1000  inc      7.78 ms | gpu rerun    138.90 ms | x  17.8 | affected 1000 | exact True (ARIcore 1.0000) | peak 402 MB | sklearn x930
+   delete b= 1000  inc     53.92 ms | gpu rerun    128.02 ms | x   2.4 | affected 35095 | exact True (ARIcore 1.0000) | peak 1192 MB | auto chose rebuild | seeded 64.5 ms | rebuild 52.6 ms | k 35095 seeds 27248 rounds 3 | sklearn x134
+== dimension 128: N=40000, jitter=0.0071
+[N=40000] clusters=100  fit 0.150s
+   A sklearn 7.20s ; B vs A: {'core_equal': True, 'noise_equal': True, 'ari_core': 1.0, 'ari_all': 1.0, 'exact': True}
+   insert b=    1  inc      3.16 ms | gpu rerun    146.52 ms | x  46.3 | affected 1 | exact True (ARIcore 1.0000) | peak 39 MB | sklearn x2276
+   delete b=    1  inc      3.44 ms | gpu rerun    146.49 ms | x  42.5 | affected 355 | exact True (ARIcore 1.0000) | peak 9 MB | auto chose rebuild | seeded 5.7 ms | rebuild 3.0 ms | k 355 seeds 59 rounds 1 | sklearn x2092
+   insert b=   10  inc      3.16 ms | gpu rerun    146.89 ms | x  46.5 | affected 10 | exact True (ARIcore 1.0000) | peak 39 MB | sklearn x2282
+   delete b=   10  inc      4.94 ms | gpu rerun    146.67 ms | x  29.7 | affected 3239 | exact True (ARIcore 1.0000) | peak 92 MB | auto chose rebuild | seeded 6.4 ms | rebuild 4.5 ms | k 3239 seeds 595 rounds 1 | sklearn x1459
+   insert b=  100  inc      3.45 ms | gpu rerun    147.63 ms | x  42.8 | affected 100 | exact True (ARIcore 1.0000) | peak 59 MB | sklearn x2088
+   delete b=  100  inc     22.75 ms | gpu rerun    146.19 ms | x   6.4 | affected 14965 | exact True (ARIcore 1.0000) | peak 391 MB | auto chose seeded | seeded 22.3 ms | rebuild 23.0 ms | k 21148 seeds 5116 rounds 5 | sklearn x317
+   insert b= 1000  inc      8.30 ms | gpu rerun    154.58 ms | x  18.6 | affected 1000 | exact True (ARIcore 1.0000) | peak 412 MB | sklearn x867
+   delete b= 1000  inc     60.38 ms | gpu rerun    142.20 ms | x   2.4 | affected 35102 | exact True (ARIcore 1.0000) | peak 1201 MB | auto chose rebuild | seeded 68.8 ms | rebuild 59.2 ms | k 35102 seeds 27013 rounds 3 | sklearn x119
+== dimension 384: N=40000, jitter=0.0041
+[N=40000] clusters=100  fit 0.228s
+   A sklearn 8.76s ; B vs A: {'core_equal': True, 'noise_equal': True, 'ari_core': 1.0, 'ari_all': 1.0, 'exact': True}
+   insert b=    1  inc      3.20 ms | gpu rerun    222.64 ms | x  69.6 | affected 1 | exact True (ARIcore 1.0000) | peak 117 MB | sklearn x2740
+   delete b=    1  inc      3.78 ms | gpu rerun    221.64 ms | x  58.6 | affected 356 | exact True (ARIcore 1.0000) | peak 9 MB | auto chose rebuild | seeded 5.9 ms | rebuild 3.1 ms | k 356 seeds 55 rounds 1 | sklearn x2317
+   insert b=   10  inc      3.21 ms | gpu rerun    222.92 ms | x  69.4 | affected 10 | exact True (ARIcore 1.0000) | peak 117 MB | sklearn x2729
+   delete b=   10  inc      4.85 ms | gpu rerun    222.16 ms | x  45.8 | affected 3218 | exact True (ARIcore 1.0000) | peak 94 MB | auto chose rebuild | seeded 10.4 ms | rebuild 4.3 ms | k 3218 seeds 562 rounds 2 | sklearn x1805
+   insert b=  100  inc      3.93 ms | gpu rerun    224.20 ms | x  57.0 | affected 100 | exact True (ARIcore 1.0000) | peak 117 MB | sklearn x2229
+   delete b=  100  inc     23.93 ms | gpu rerun    221.41 ms | x   9.3 | affected 14515 | exact True (ARIcore 1.0000) | peak 410 MB | auto chose seeded | seeded 23.6 ms | rebuild 32.3 ms | k 20422 seeds 4955 rounds 4 | sklearn x366
+   insert b= 1000  inc     10.74 ms | gpu rerun    235.08 ms | x  21.9 | affected 1000 | exact True (ARIcore 1.0000) | peak 452 MB | sklearn x816
+   delete b= 1000  inc     93.21 ms | gpu rerun    215.73 ms | x   2.3 | affected 35094 | exact True (ARIcore 1.0000) | peak 1236 MB | auto chose rebuild | seeded 99.1 ms | rebuild 91.7 ms | k 35094 seeds 27358 rounds 3 | sklearn x94
+== dimension 768: N=40000, jitter=0.0029
+[N=40000] clusters=100  fit 0.358s
+   A sklearn 12.14s ; B vs A: {'core_equal': True, 'noise_equal': True, 'ari_core': 1.0, 'ari_all': 1.0, 'exact': True}
+   insert b=    1  inc      3.51 ms | gpu rerun    347.54 ms | x  98.9 | affected 1 | exact True (ARIcore 1.0000) | peak 234 MB | sklearn x3457
+   delete b=    1  inc      3.89 ms | gpu rerun    345.85 ms | x  88.9 | affected 360 | exact True (ARIcore 1.0000) | peak 10 MB | auto chose rebuild | seeded 6.2 ms | rebuild 3.4 ms | k 360 seeds 67 rounds 1 | sklearn x3122
+   insert b=   10  inc      3.62 ms | gpu rerun    347.66 ms | x  96.0 | affected 10 | exact True (ARIcore 1.0000) | peak 234 MB | sklearn x3354
+   delete b=   10  inc      5.53 ms | gpu rerun    346.12 ms | x  62.6 | affected 3230 | exact True (ARIcore 1.0000) | peak 100 MB | auto chose rebuild | seeded 6.7 ms | rebuild 4.7 ms | k 3230 seeds 545 rounds 1 | sklearn x2196
+   insert b=  100  inc      4.80 ms | gpu rerun    349.10 ms | x  72.8 | affected 100 | exact True (ARIcore 1.0000) | peak 235 MB | sklearn x2532
+   delete b=  100  inc     32.95 ms | gpu rerun    344.97 ms | x  10.5 | affected 14527 | exact True (ARIcore 1.0000) | peak 441 MB | auto chose seeded | seeded 32.1 ms | rebuild 50.6 ms | k 21119 seeds 5008 rounds 5 | sklearn x369
+   insert b= 1000  inc     14.59 ms | gpu rerun    366.57 ms | x  25.1 | affected 1000 | exact True (ARIcore 1.0000) | peak 512 MB | sklearn x832
+   delete b= 1000  inc    147.32 ms | gpu rerun    336.82 ms | x   2.3 | affected 35097 | exact True (ARIcore 1.0000) | peak 1286 MB | auto chose rebuild | seeded 144.1 ms | rebuild 145.4 ms | k 35097 seeds 27406 rounds 3 | sklearn x82
+saved results/bench_extra.json

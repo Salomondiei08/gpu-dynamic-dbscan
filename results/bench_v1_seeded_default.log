@@ -1,0 +1,100 @@
+{'device': 'cuda', 'gpu': 'NVIDIA RTX A6000', 'torch': '2.15.0+cu132', 'eps': 0.03, 'min_samples': 15, 'dim': 64, 'noise_frac': 0.1}
+== latency vs batch size
+[N=5000] clusters=12  fit 0.391s
+   A sklearn 0.37s ; B vs A: {'core_equal': True, 'noise_equal': True, 'ari_core': 1.0, 'ari_all': 1.0, 'exact': True}
+   C built in 0.7s
+   insert b=    1  inc      1.30 ms | gpu rerun      5.18 ms | x   4.0 | affected 1 | exact True (ARIcore 1.0000) | peak 8 MB | sklearn x287 | cpu-inc x0
+   delete b=    1  inc      5.81 ms | gpu rerun      5.16 ms | x   0.9 | affected 163 | exact True (ARIcore 1.0000) | peak 9 MB | rebuild-mode 3.4 ms, seeds 66, rounds 1 | sklearn x64 | cpu-inc x0
+   insert b=   10  inc      2.83 ms | gpu rerun      5.18 ms | x   1.8 | affected 10 | exact True (ARIcore 1.0000) | peak 8 MB | sklearn x132 | cpu-inc x1
+   delete b=   10  inc      6.36 ms | gpu rerun      5.17 ms | x   0.8 | affected 1541 | exact True (ARIcore 1.0000) | peak 15 MB | rebuild-mode 4.4 ms, seeds 557, rounds 1 | sklearn x59 | cpu-inc x4
+   insert b=  100  inc      3.32 ms | gpu rerun      5.66 ms | x   1.7 | affected 100 | exact True (ARIcore 1.0000) | peak 11 MB | sklearn x113 | cpu-inc x8
+   delete b=  100  inc     10.96 ms | gpu rerun      5.18 ms | x   0.5 | affected 7453 | exact True (ARIcore 1.0000) | peak 124 MB | rebuild-mode 4.9 ms, seeds 3203, rounds 2 | sklearn x34 | cpu-inc x16
+   insert b= 1000  inc      3.55 ms | gpu rerun      6.10 ms | x   1.7 | affected 1000 | exact True (ARIcore 1.0000) | peak 58 MB | sklearn x105 | cpu-inc x62
+   delete b= 1000  inc      7.94 ms | gpu rerun      4.69 ms | x   0.6 | affected 7194 | exact True (ARIcore 1.0000) | peak 117 MB | rebuild-mode 4.6 ms, seeds 3596, rounds 1 | sklearn x47 | cpu-inc x287
+[N=10000] clusters=25  fit 0.013s
+   A sklearn 0.79s ; B vs A: {'core_equal': True, 'noise_equal': True, 'ari_core': 1.0, 'ari_all': 1.0, 'exact': True}
+   C built in 1.8s
+   insert b=    1  inc      3.23 ms | gpu rerun     10.96 ms | x   3.4 | affected 1 | exact True (ARIcore 1.0000) | peak 12 MB | sklearn x244 | cpu-inc x0
+   delete b=    1  inc      6.53 ms | gpu rerun     10.91 ms | x   1.7 | affected 179 | exact True (ARIcore 1.0000) | peak 9 MB | rebuild-mode 3.5 ms, seeds 59, rounds 1 | sklearn x121 | cpu-inc x0
+   insert b=   10  inc      3.24 ms | gpu rerun     10.92 ms | x   3.4 | affected 10 | exact True (ARIcore 1.0000) | peak 11 MB | sklearn x243 | cpu-inc x1
+   delete b=   10  inc      7.24 ms | gpu rerun     10.97 ms | x   1.5 | affected 1359 | exact True (ARIcore 1.0000) | peak 13 MB | rebuild-mode 4.3 ms, seeds 425, rounds 1 | sklearn x109 | cpu-inc x2
+   insert b=  100  inc      3.21 ms | gpu rerun     10.79 ms | x   3.4 | affected 100 | exact True (ARIcore 1.0000) | peak 16 MB | sklearn x245 | cpu-inc x6
+   delete b=  100  inc     16.25 ms | gpu rerun     10.48 ms | x   0.6 | affected 11274 | exact True (ARIcore 1.0000) | peak 322 MB | rebuild-mode 6.5 ms, seeds 4152, rounds 4 | sklearn x48 | cpu-inc x11
+   insert b= 1000  inc      4.31 ms | gpu rerun     12.26 ms | x   2.8 | affected 1000 | exact True (ARIcore 1.0000) | peak 108 MB | sklearn x183 | cpu-inc x50
+   delete b= 1000  inc     11.06 ms | gpu rerun      9.67 ms | x   0.9 | affected 16198 | exact True (ARIcore 1.0000) | peak 382 MB | rebuild-mode 6.6 ms, seeds 8076, rounds 1 | sklearn x71 | cpu-inc x150
+   insert b= 5000  inc     12.73 ms | gpu rerun     21.04 ms | x   1.7 | affected 5000 | exact True (ARIcore 1.0000) | peak 648 MB | sklearn x62
+   delete b= 5000  inc     11.24 ms | gpu rerun      6.42 ms | x   0.6 | affected 8900 | exact True (ARIcore 1.0000) | peak 430 MB | rebuild-mode 7.3 ms, seeds 4450, rounds 1 | sklearn x70
+[N=20000] clusters=50  fit 0.036s
+   A sklearn 2.11s ; B vs A: {'core_equal': True, 'noise_equal': True, 'ari_core': 1.0, 'ari_all': 1.0, 'exact': True}
+   C built in 4.5s
+   insert b=    1  inc      3.28 ms | gpu rerun     35.06 ms | x  10.7 | affected 1 | exact True (ARIcore 1.0000) | peak 14 MB | sklearn x642 | cpu-inc x0
+   delete b=    1  inc      6.43 ms | gpu rerun     35.15 ms | x   5.5 | affected 198 | exact True (ARIcore 1.0000) | peak 9 MB | rebuild-mode 3.6 ms, seeds 65, rounds 1 | sklearn x328 | cpu-inc x0
+   insert b=   10  inc      3.12 ms | gpu rerun     35.11 ms | x  11.3 | affected 10 | exact True (ARIcore 1.0000) | peak 15 MB | sklearn x675 | cpu-inc x1
+   delete b=   10  inc      6.54 ms | gpu rerun     35.14 ms | x   5.4 | affected 1568 | exact True (ARIcore 1.0000) | peak 17 MB | rebuild-mode 4.4 ms, seeds 535, rounds 1 | sklearn x322 | cpu-inc x3
+   insert b=  100  inc      3.20 ms | gpu rerun     35.22 ms | x  11.0 | affected 100 | exact True (ARIcore 1.0000) | peak 26 MB | sklearn x657 | cpu-inc x8
+   delete b=  100  inc     19.69 ms | gpu rerun     34.86 ms | x   1.8 | affected 12810 | exact True (ARIcore 1.0000) | peak 376 MB | rebuild-mode 13.0 ms, seeds 4424, rounds 4 | sklearn x107 | cpu-inc x16
+   insert b= 1000  inc      5.51 ms | gpu rerun     38.68 ms | x   7.0 | affected 1000 | exact True (ARIcore 1.0000) | peak 206 MB | sklearn x382 | cpu-inc x50
+   delete b= 1000  inc     24.71 ms | gpu rerun     32.99 ms | x   1.3 | affected 33307 | exact True (ARIcore 1.0000) | peak 412 MB | rebuild-mode 16.0 ms, seeds 16224, rounds 2 | sklearn x85 | cpu-inc x102
+   insert b= 5000  inc     18.67 ms | gpu rerun     53.65 ms | x   2.9 | affected 5000 | exact True (ARIcore 1.0000) | peak 1032 MB | sklearn x113
+   delete b= 5000  inc     22.10 ms | gpu rerun     24.81 ms | x   1.1 | affected 27060 | exact True (ARIcore 1.0000) | peak 860 MB | rebuild-mode 15.7 ms, seeds 13530, rounds 1 | sklearn x95
+[N=40000] clusters=100  fit 0.135s
+   A sklearn 7.16s ; B vs A: {'core_equal': True, 'noise_equal': True, 'ari_core': 1.0, 'ari_all': 1.0, 'exact': True}
+   insert b=    1  inc      2.90 ms | gpu rerun    132.71 ms | x  45.7 | affected 1 | exact True (ARIcore 1.0000) | peak 20 MB | sklearn x2464
+   delete b=    1  inc      5.83 ms | gpu rerun    132.63 ms | x  22.8 | affected 179 | exact True (ARIcore 1.0000) | peak 10 MB | rebuild-mode 3.4 ms, seeds 58, rounds 1 | sklearn x1228
+   insert b=   10  inc      3.11 ms | gpu rerun    132.47 ms | x  42.6 | affected 10 | exact True (ARIcore 1.0000) | peak 21 MB | sklearn x2302
+   delete b=   10  inc      6.51 ms | gpu rerun    132.62 ms | x  20.4 | affected 1690 | exact True (ARIcore 1.0000) | peak 19 MB | rebuild-mode 4.4 ms, seeds 587, rounds 1 | sklearn x1100
+   insert b=  100  inc      3.33 ms | gpu rerun    133.12 ms | x  40.0 | affected 100 | exact True (ARIcore 1.0000) | peak 50 MB | sklearn x2151
+   delete b=  100  inc     22.78 ms | gpu rerun    132.14 ms | x   5.8 | affected 15126 | exact True (ARIcore 1.0000) | peak 385 MB | rebuild-mode 21.4 ms, seeds 5027, rounds 5 | sklearn x314
+   insert b= 1000  inc      7.83 ms | gpu rerun    139.37 ms | x  17.8 | affected 1000 | exact True (ARIcore 1.0000) | peak 402 MB | sklearn x914
+   delete b= 1000  inc     63.41 ms | gpu rerun    128.65 ms | x   2.0 | affected 61055 | exact True (ARIcore 1.0000) | peak 444 MB | rebuild-mode 53.1 ms, seeds 27255, rounds 3 | sklearn x113
+   insert b= 5000  inc     32.15 ms | gpu rerun    167.56 ms | x   5.2 | affected 5000 | exact True (ARIcore 1.0000) | peak 1037 MB | sklearn x223
+   delete b= 5000  inc     67.96 ms | gpu rerun    111.12 ms | x   1.6 | affected 63039 | exact True (ARIcore 1.0000) | peak 1113 MB | rebuild-mode 51.0 ms, seeds 31499, rounds 1 | sklearn x105
+[N=100000] clusters=250  fit 0.826s
+   insert b=    1  inc      3.25 ms | gpu rerun    819.16 ms | x 252.1 | affected 1 | exact True (ARIcore 1.0000) | peak 49 MB
+   delete b=    1  inc      6.33 ms | gpu rerun    821.79 ms | x 129.9 | affected 182 | exact True (ARIcore 1.0000) | peak 12 MB | rebuild-mode 3.4 ms, seeds 60, rounds 1
+   insert b=   10  inc      3.50 ms | gpu rerun    819.50 ms | x 234.4 | affected 10 | exact True (ARIcore 1.0000) | peak 49 MB
+   delete b=   10  inc      6.91 ms | gpu rerun    822.52 ms | x 119.0 | affected 1552 | exact True (ARIcore 1.0000) | peak 16 MB | rebuild-mode 3.9 ms, seeds 493, rounds 1
+   insert b=  100  inc      4.42 ms | gpu rerun    822.80 ms | x 186.2 | affected 100 | exact True (ARIcore 1.0000) | peak 123 MB
+   delete b=  100  inc     22.74 ms | gpu rerun    823.30 ms | x  36.2 | affected 15706 | exact True (ARIcore 1.0000) | peak 393 MB | rebuild-mode 32.2 ms, seeds 5272, rounds 4
+   insert b= 1000  inc     16.09 ms | gpu rerun    841.54 ms | x  52.3 | affected 1000 | exact True (ARIcore 1.0000) | peak 894 MB
+   delete b= 1000  inc    236.62 ms | gpu rerun    813.33 ms | x   3.4 | affected 107260 | exact True (ARIcore 1.0000) | peak 860 MB | rebuild-mode 302.0 ms, seeds 40234, rounds 5
+   insert b= 5000  inc     73.22 ms | gpu rerun    906.54 ms | x  12.4 | affected 5000 | exact True (ARIcore 1.0000) | peak 1168 MB
+   delete b= 5000  inc    365.82 ms | gpu rerun    769.21 ms | x   2.1 | affected 165827 | exact True (ARIcore 1.0000) | peak 1140 MB | rebuild-mode 310.9 ms, seeds 80828, rounds 2
+== topic size sweep (deletion)
+   topics= 100 (~  360 memories each) delete b=    1: seeded     5.9 ms | rebuild     3.5 ms | full rerun   133.4 ms | seeds 62, rounds 1
+   topics= 100 (~  360 memories each) delete b=   10: seeded     6.5 ms | rebuild     4.0 ms | full rerun   133.3 ms | seeds 566, rounds 1
+   topics= 100 (~  360 memories each) delete b=  100: seeded    20.3 ms | rebuild    20.3 ms | full rerun   132.5 ms | seeds 4895, rounds 4
+   topics= 100 (~  360 memories each) delete b= 1000: seeded    62.9 ms | rebuild    52.8 ms | full rerun   128.6 ms | seeds 27153, rounds 3
+   topics=  20 (~ 1800 memories each) delete b=    1: seeded     6.3 ms | rebuild     3.6 ms | full rerun   133.3 ms | seeds 291, rounds 1
+   topics=  20 (~ 1800 memories each) delete b=   10: seeded     9.5 ms | rebuild     8.8 ms | full rerun   133.0 ms | seeds 2537, rounds 1
+   topics=  20 (~ 1800 memories each) delete b=  100: seeded    51.9 ms | rebuild    48.4 ms | full rerun   132.6 ms | seeds 18597, rounds 3
+   topics=  20 (~ 1800 memories each) delete b= 1000: seeded    73.9 ms | rebuild    52.5 ms | full rerun   128.6 ms | seeds 35082, rounds 1
+   topics=   5 (~ 7200 memories each) delete b=    1: seeded     7.3 ms | rebuild     9.5 ms | full rerun   141.1 ms | seeds 1227, rounds 1
+   topics=   5 (~ 7200 memories each) delete b=   10: seeded    40.3 ms | rebuild    60.7 ms | full rerun   140.5 ms | seeds 9698, rounds 3
+   topics=   5 (~ 7200 memories each) delete b=  100: seeded   105.3 ms | rebuild    60.5 ms | full rerun   140.3 ms | seeds 34018, rounds 1
+   topics=   5 (~ 7200 memories each) delete b= 1000: seeded   103.6 ms | rebuild    59.7 ms | full rerun   136.2 ms | seeds 35103, rounds 1
+   topics=   2 (~18000 memories each) delete b=    1: seeded    19.1 ms | rebuild    35.8 ms | full rerun   157.4 ms | seeds 3185, rounds 1
+   topics=   2 (~18000 memories each) delete b=   10: seeded    90.8 ms | rebuild    77.3 ms | full rerun   156.9 ms | seeds 16263, rounds 1
+   topics=   2 (~18000 memories each) delete b=  100: seeded   190.3 ms | rebuild    76.5 ms | full rerun   156.4 ms | seeds 35908, rounds 1
+   topics=   2 (~18000 memories each) delete b= 1000: seeded   182.8 ms | rebuild    75.4 ms | full rerun   151.8 ms | seeds 35096, rounds 1
+== fraction sweep (crossover)
+   delete   0.1% of memory (b=10): inc      6.3 ms | rerun     35.3 ms | x5.59 | touched 8% | rebuild-mode 4.0 ms
+   insert   0.1% of memory (b=10): inc      3.0 ms | rerun     35.2 ms | x11.72 | touched 0%
+   delete   0.2% of memory (b=40): inc     13.4 ms | rerun     35.1 ms | x2.62 | touched 29% | rebuild-mode 7.0 ms
+   insert   0.2% of memory (b=40): inc      3.0 ms | rerun     35.3 ms | x11.70 | touched 0%
+   delete   1.0% of memory (b=200): inc     24.5 ms | rerun     34.7 ms | x1.41 | touched 107% | rebuild-mode 15.7 ms
+   insert   1.0% of memory (b=200): inc      3.3 ms | rerun     35.8 ms | x10.89 | touched 1%
+   delete   3.0% of memory (b=600): inc     25.4 ms | rerun     34.0 ms | x1.34 | touched 159% | rebuild-mode 16.0 ms
+   insert   3.0% of memory (b=600): inc      4.2 ms | rerun     37.0 ms | x8.72 | touched 3%
+   delete  10.0% of memory (b=2000): inc     22.8 ms | rerun     31.0 ms | x1.36 | touched 162% | rebuild-mode 15.9 ms
+   insert  10.0% of memory (b=2000): inc      8.1 ms | rerun     42.2 ms | x5.23 | touched 10%
+   delete  20.0% of memory (b=4000): inc     21.8 ms | rerun     26.8 ms | x1.23 | touched 144% | rebuild-mode 15.7 ms
+   insert  20.0% of memory (b=4000): inc     14.9 ms | rerun     49.2 ms | x3.31 | touched 20%
+   delete  40.0% of memory (b=8000): inc     22.2 ms | rerun     19.3 ms | x0.87 | touched 108% | rebuild-mode 15.8 ms
+   insert  40.0% of memory (b=8000): inc     30.9 ms | rerun     66.6 ms | x2.16 | touched 40%
+   delete  70.0% of memory (b=14000): inc     23.8 ms | rerun     10.4 ms | x0.44 | touched 45% | rebuild-mode 18.2 ms
+   insert  70.0% of memory (b=14000): inc     62.1 ms | rerun     96.2 ms | x1.55 | touched 70%
+== sliding window stream
+   window incremental: mean 28.6 ms/step vs full rerun 50.5 ms | final exact=True fallbacks=0
+   window incremental+fallback: mean 28.6 ms/step vs full rerun 50.5 ms | final exact=True fallbacks=0
+saved results/bench_full.json

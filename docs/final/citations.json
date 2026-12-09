@@ -1,0 +1,298 @@
+{
+ "research:cuml": {
+  "verdict": "confirmed",
+  "corrected_claim": "RAPIDS cuML provides a GPU DBSCAN (cuml.cluster.DBSCAN) whose metric parameter accepts 'euclidean', 'cosine' or 'precomputed'. With cosine, the input is modified temporarily during fitting. Its public API has only fit and fit_predict, with no partial_fit or incremental insert/delete, so adding or removing points means running fit again on the whole dataset.",
+  "exact_citation": "NVIDIA RAPIDS cuML, cuml.cluster.DBSCAN API reference (latest docs, accessed 2026-12-09), https://docs.nvidia.com/cuml/latest/api/generated/cuml.cluster.DBSCAN/ ; source: rapidsai/cuml, python/cuml/cuml/cluster/dbscan.pyx (main branch).",
+  "evidence": [
+   {
+    "url": "https://docs.nvidia.com/cuml/latest/api/generated/cuml.cluster.DBSCAN/",
+    "quote_or_fact": "metric: {'euclidean', 'cosine', 'precomputed'}, default='euclidean'. 'The metric to use when calculating distances between points.' With cosine, 'The input will be modified temporarily'."
+   },
+   {
+    "url": "https://docs.nvidia.com/cuml/latest/api/generated/cuml.cluster.DBSCAN/",
+    "quote_or_fact": "The methods table lists only fit(X[, y, sample_weight, out_dtype]) 'Perform DBSCAN clustering from features.' and fit_predict(X[, y, sample_weight, ...]). There is no partial_fit."
+   },
+   {
+    "url": "https://raw.githubusercontent.com/rapidsai/cuml/main/python/cuml/cuml/cluster/dbscan.pyx",
+    "quote_or_fact": "The class DBSCAN(InteropMixin, ClusterMixin, CMajorInputTagMixin, Base) takes the parameters eps, min_samples, metric, algorithm ('brute' or 'rbc'), max_mbytes_per_batch and calc_core_sample_indices. Its only public methods are fit and fit_predict. The source has no partial_fit and no insert/delete method."
+   }
+  ]
+ },
+ "research:fdbscan": {
+  "verdict": "partly",
+  "corrected_claim": "Prokopenko, Lebrun-Grandié and Arndt, \"Fast tree-based algorithms for DBSCAN for low-dimensional data on GPUs\" (ICPP 2023, pp. 503-512; arXiv:2103.05162), describe a GPU DBSCAN framework with two algorithms, FDBSCAN and FDBSCAN-DenseBox. FDBSCAN-DenseBox adds a regular grid of dense cells mixed into the tree. Both build a bounding volume hierarchy (BVH) over the points and merge clusters with a synchronization-free union-find, running the union step inside the tree traversal. They are implemented in ArborX/Kokkos, so they also run on multi-threaded CPUs and AMD GPUs. The algorithms cluster a fixed dataset in one pass and do not support incremental or streaming updates. They target low-dimensional data such as 2D/3D spatial data; experiments go up to 7D.",
+  "exact_citation": "Andrey Prokopenko, Damien Lebrun-Grandié, Daniel Arndt. \"Fast tree-based algorithms for DBSCAN for low-dimensional data on GPUs.\" Proceedings of the 52nd International Conference on Parallel Processing (ICPP 2023), Salt Lake City, UT, USA, Aug 7-10, 2023. ACM, pp. 503-512. DOI: 10.1145/3605573.3605594. Preprint: arXiv:2103.05162 (v1 9 Mar 2021; v2 28 Jun 2023, \"Accepted to ICPP 2023\"). OSTI ID 2000431.",
+  "evidence": [
+   {
+    "url": "https://arxiv.org/abs/2103.05162",
+    "quote_or_fact": "Title, authors (Andrey Prokopenko, Damien Lebrun-Grandie, Daniel Arndt), arXiv comment 'Accepted to ICPP 2023', related DOI 10.1145/3605573.3605594; v2 dated 28 Jun 2023."
+   },
+   {
+    "url": "https://arxiv.org/pdf/2103.05162v2",
+    "quote_or_fact": "Intro: 'Specifically, we use a bounding volume hierarchy (BVH)... We combine it with a synchronization-free union-find technique introduced in [Jaiganesh and Burtscher, 2018].'"
+   },
+   {
+    "url": "https://arxiv.org/pdf/2103.05162v2",
+    "quote_or_fact": "Sec 4.1: 'FDbscan (\"fused\" DBSCAN) fuses tree traversal with the Union-Find algorithm. It uses a bounding volume hierarchy (BVH)... BVH has been shown to be very efficient for low-dimensional data on GPUs.' Sec 4.2 introduces a second algorithm, FDbscan-DenseBox (grid dense cells mixed into the BVH)."
+   },
+   {
+    "url": "https://arxiv.org/pdf/2103.05162v2",
+    "quote_or_fact": "'This paper focuses on the low-dimensional (e.g., spatial) data...' The datasets are 2D-NGSIM, 2D-Porto, 3D-HACC, 7D-Household and SS-simden/varden up to 7D."
+   },
+   {
+    "url": "https://arxiv.org/pdf/2103.05162v2",
+    "quote_or_fact": "Implemented in ArborX using Kokkos. The paper runs it on Nvidia A100, AMD MI250X and AMD EPYC 7763 CPU and calls it 'performance portable'. Neither algorithm describes incremental or dynamic updates. 'Batched mode' is listed only as future work for data that does not fit in GPU memory."
+   },
+   {
+    "url": "https://www.osti.gov/biblio/2000431",
+    "quote_or_fact": "ORNL/OSTI conference record for ICPP 2023 publication, OSTI ID 2000431."
+   },
+   {
+    "url": "https://dl.acm.org/doi/fullHtml/10.1145/3605573.3605594",
+    "quote_or_fact": "ACM DL version of the ICPP 2023 paper; DBLP/BibSonomy give pages 503-512."
+   }
+  ]
+ },
+ "refute:cuml": {
+  "refuted": false,
+  "problems": [
+   "Overstatement: 'Its public API has only fit and fit_predict' is not strictly true. The docs page also lists public methods get_params, set_params, as_sklearn and from_sklearn (the CPU/sklearn interop helpers). The accurate claim is that fit and fit_predict are its only clustering/fitting methods.",
+   "The docs do not say outright that adding or removing points means a full refit. That follows from there being no partial_fit, predict, insert or delete method, and the wording should present it as a consequence rather than a documented statement.",
+   "Minor: the source also accepts 'l2' as an alias of 'euclidean' (via _SUPPORTED_METRICS), which the docstring leaves out. The claim is not wrong, but the list of accepted metrics is not exhaustive.",
+   "Citation caveat: the URL is under 'latest' and the source is on the main branch. Both can change, so the presentation should name a cuML version (for example the release shown on the page as of 2026-12-09)."
+  ],
+  "final_claim": "RAPIDS cuML provides a GPU DBSCAN (cuml.cluster.DBSCAN) whose metric parameter accepts 'euclidean', 'cosine' or 'precomputed' (default 'euclidean'). The docs note that with cosine 'the input will be modified temporarily' and the restored matrix may not match exactly because of numerical rounding. Its only clustering methods are fit and fit_predict. It has no partial_fit, predict or incremental insert/delete method, so changing the set of points means calling fit again on the whole dataset. (Source: cuML API reference for cuml.cluster.DBSCAN, docs.nvidia.com/cuml/latest, accessed 2026-12-09; rapidsai/cuml python/cuml/cuml/cluster/dbscan.pyx, main branch.)"
+ },
+ "research:gantao": {
+  "verdict": "partly",
+  "corrected_claim": "Gan and Tao, \"Dynamic Density Based Clustering\" (SIGMOD 2017), study how to maintain DBSCAN clusters while points are inserted and deleted. They answer queries through a new \"cluster-group-by\" (C-group-by) query. For exact DBSCAN in d >= 3, they note that efficient dynamic maintenance is ruled out even with insertions only. This follows from their earlier static Omega(n^{4/3}) bound, which assumes the USEC problem is hard. In 2D, they give an efficient fully dynamic exact algorithm. For rho-approximate DBSCAN, which comes from their earlier SIGMOD 2015 / TODS 2017 work, they give an insertion-only algorithm with O~(1) amortized insertions and O~(|Q|) queries in any fixed dimension. They also prove that fully dynamic rho-approximate DBSCAN is hard in d >= 3: either an update or a query must take Omega~(n^{1/3}) time, even when |Q| = 2 (again assuming USEC is hard). Their new relaxation, rho-double-approximate DBSCAN, keeps the same \"sandwich guarantee\" and allows fully dynamic updates in O~(1) amortized time with O~(|Q|) queries.",
+  "exact_citation": "Junhao Gan and Yufei Tao. \"Dynamic Density Based Clustering.\" In Proceedings of the 2017 ACM International Conference on Management of Data (SIGMOD '17), Chicago, IL, USA, May 14-19, 2017, pp. 1493-1507. DOI: 10.1145/3035918.3064050.",
+  "evidence": [
+   {
+    "url": "https://www.cse.cuhk.edu.hk/~taoyf/paper/sigmod17.pdf",
+    "quote_or_fact": "Abstract (from the authors' PDF): \"we investigate the algorithmic principles for dynamic clustering by DBSCAN ... and rho-approximate DBSCAN, proposed to bring down the computational hardness of the former on static data. Surprisingly, we prove that the rho-approximate version suffers from the very same hardness when the dataset is fully dynamic, namely, when both insertions and deletions are allowed. We also show that this issue goes away as soon as tiny further relaxation is applied, yet still ensuring the same quality--known as the 'sandwich guarantee'.\" So the new hardness result is about fully dynamic rho-approximate DBSCAN, not exact DBSCAN."
+   },
+   {
+    "url": "https://www.cse.cuhk.edu.hk/~taoyf/paper/sigmod17.pdf",
+    "quote_or_fact": "Introduction, on exact DBSCAN: \"The above reduction suggests that no such algorithms can exist for DBSCAN, even if all the updates are insertions.\" Table 1 lists exact DBSCAN in d >= 3 as \"either Omega(n^{1/3}) insertion or Omega(|Q|^{4/3}) query, even if insertions only, corollary of [10]\". So exact DBSCAN is hard even when only insertions are allowed, and this is a corollary of earlier work rather than a new result. Insertion-only exact DBSCAN in d >= 3 is not handled efficiently."
+   },
+   {
+    "url": "https://www.cse.cuhk.edu.hk/~taoyf/paper/sigmod17.pdf",
+    "quote_or_fact": "Contributions: \"Fast Insertion-Only rho-Approximate Algorithms ... supports each insertion in O~(1) amortized time, and answers a C-group-by query in O~(|Q|) time. The result holds for any fixed dimensionality d.\" Also: \"Fully Dynamic rho-Approximate DBSCAN Is Hard! ... when d >= 3 ... such an algorithm must use Omega~(n^{1/3}) time either to process an update, or to answer a query ... even if |Q| = 2.\" Table 1 states these bounds are \"subject to the hardness of unit-spherical emptiness checking (USEC)\"."
+   },
+   {
+    "url": "https://www.cse.cuhk.edu.hk/~taoyf/paper/sigmod17.pdf",
+    "quote_or_fact": "Contributions: \"rho-Double-Approx. DBSCAN and Fully Dynamic: We show how to slightly relax rho-approximate DBSCAN--into what we call rho-double-approximate DBSCAN--to remove the above computational hardness ... processes an update in O~(1) amortized time, and answers a C-group-by query in time O~(|Q|).\" On 2D: \"Fully Dynamic 2D Exact Algorithm: When d = 2, we present an algorithm for (exact) DBSCAN ...\", which Table 1 lists as fully dynamic. rho-approximate DBSCAN itself comes from the earlier work [10] (Gan and Tao, SIGMOD 2015); the new variant in this paper is rho-double-approximate DBSCAN."
+   },
+   {
+    "url": "https://dl.acm.org/doi/10.1145/3035918.3064050",
+    "quote_or_fact": "The ACM DL entry gives the venue (SIGMOD '17), pages 1493-1507, and DOI 10.1145/3035918.3064050. These details come from a search result; the page itself returned HTTP 403 when fetched."
+   },
+   {
+    "url": "https://espace.library.uq.edu.au/view/UQ:673463/dynamic_dbscan.pdf",
+    "quote_or_fact": "A second copy of the paper is hosted in the University of Queensland repository (authors' affiliation: University of Queensland)."
+   }
+  ]
+ },
+ "research:incdbscan": {
+  "verdict": "partly",
+  "corrected_claim": "Ester, Kriegel, Sander, Wimmer and Xu (VLDB 1998) present IncrementalDBSCAN, an incremental version of DBSCAN that handles both insertions and deletions. It is a sequential, disk-based database algorithm, and its cost is measured in region queries (page accesses). The paper does not mention a CPU, a GPU or parallel hardware. The authors state that, from the formal definition of density-based clusters, the incremental result is provably the same as running DBSCAN again. The support is Lemma 1 (affected objects) and Lemma 2 (seed objects), each with a proof sketch, not a full formal theorem. On a deletion there are three cases. (1) Removal: no core objects remain in the affected neighborhood, so the cluster can disappear and its objects become noise. (2) Reduction: the cluster shrinks and some objects may become noise. (3) Potential split: the remaining seed objects are not directly density-reachable from each other. A breadth-first search then decides whether the cluster splits or stays connected.",
+  "exact_citation": "Martin Ester, Hans-Peter Kriegel, Jörg Sander, Michael Wimmer, Xiaowei Xu. \"Incremental Clustering for Mining in a Data Warehousing Environment.\" In Proceedings of the 24th International Conference on Very Large Data Bases (VLDB '98), New York City, USA, August 24-27, 1998, eds. A. Gupta, O. Shmueli, J. Widom. Morgan Kaufmann, pp. 323-333. ISBN 1-55860-566-5. DBLP: conf/vldb/EsterKSWX98.",
+  "evidence": [
+   {
+    "url": "https://www.vldb.org/conf/1998/p323.pdf",
+    "quote_or_fact": "Abstract: \"Due to the density-based nature of DBSCAN, the insertion or deletion of an object affects the current clustering only in the neighborhood of this object. Thus, efficient algorithms can be given for incremental insertions and deletions to an existing clustering. Based on the formal definition of clusters, it can be proven that the incremental algorithm yields the same result as DBSCAN.\""
+   },
+   {
+    "url": "https://www.vldb.org/conf/1998/p323.pdf",
+    "quote_or_fact": "Section 4: \"We present algorithms for incremental updates of a clustering after insertions (section 4.2) and deletions (section 4.3). Based on the formal notion of clusters, it can be proven that the incremental algorithm yields the same result as the non-incremental DBSCAN algorithm.\" The formal support is Lemma 1 and Lemma 2, each labelled \"Proof (sketch)\". The conclusion says \"it was proven that the incremental algorithm yields the same result as DBSCAN.\""
+   },
+   {
+    "url": "https://www.vldb.org/conf/1998/p323.pdf",
+    "quote_or_fact": "Section 4.3 Deletions (p. 328): \"(1) (Removal) ... other objects in N_Eps(p) change from a former cluster C to noise. If this happens, the cluster C is completely removed\"; \"(2) (Reduction) ... p is deleted from D and some objects in N_Eps(p) may become noise\"; \"(3) (potential Split) ... we have to check whether or not these objects are density-connected by other objects in the former cluster C. Depending on the existence of such density-connections, we can distinguish a split and a non-split situation.\" Case 3 uses breadth-first search, and \"Usually, a cluster is split only into two parts.\""
+   },
+   {
+    "url": "https://www.vldb.org/conf/1998/p323.pdf",
+    "quote_or_fact": "Section 5 on the cost model: \"the number of page accesses is used as a cost measure for database algorithms because the I/O time heavily dominates CPU time ... we use the number of region queries as the cost measure.\" The paper has no CPU-versus-GPU or parallel-hardware framing. It is a single-machine database algorithm that uses an R*-tree or M-tree index."
+   },
+   {
+    "url": "https://vldb.org/dblp/db/conf/vldb/EsterKSWX98.html",
+    "quote_or_fact": "Bibliographic record: VLDB 1998: 323-333, Ester, Kriegel, Sander, Wimmer, Xu."
+   }
+  ]
+ },
+ "research:gdbscan": {
+  "verdict": "confirmed",
+  "corrected_claim": "G-DBSCAN (Andrade, Ramos, Madeira, Sachetto, Ferreira, Rocha; Procedia Computer Science vol. 18, ICCS 2013) is a GPU version of DBSCAN. It indexes the data as a graph: it builds an epsilon-neighbourhood adjacency graph on the GPU with an all-to-all distance computation, then labels clusters with a level-synchronous parallel breadth-first search. It clusters a static dataset in one batch run, and the paper does not describe incremental insertion or deletion of points. Storing the graph makes it memory-hungry, so it fails to scale to larger datasets.",
+  "exact_citation": "Guilherme Andrade, Gabriel Ramos, Daniel Madeira, Rafael Sachetto, Renato Ferreira, Leonardo Rocha. \"G-DBSCAN: A GPU Accelerated Algorithm for Density-based Clustering.\" Procedia Computer Science, vol. 18, pp. 369-378, 2013 (2013 International Conference on Computational Science, ICCS 2013). Elsevier, open access under CC BY-NC-ND 3.0. DOI: 10.1016/j.procs.2013.05.200",
+  "evidence": [
+   {
+    "url": "https://api.crossref.org/works/10.1016/j.procs.2013.05.200",
+    "quote_or_fact": "Crossref metadata: title 'G-DBSCAN: A GPU Accelerated Algorithm for Density-based Clustering'; authors Guilherme Andrade, Gabriel Ramos, Daniel Madeira, Rafael Sachetto, Renato Ferreira, Leonardo Rocha; Procedia Computer Science vol. 18, pages 369-378, 2013."
+   },
+   {
+    "url": "https://api.openalex.org/works/doi:10.1016/j.procs.2013.05.200",
+    "quote_or_fact": "Abstract: 'In this work we present the G-DBSCAN, a GPU parallel version of one of the most widely used clustering algorithms, the DBSCAN... our technique distinguishes itself by the simplicity with which the data are indexed, using graphs... G-DBSCAN using GPU, can be over 100x faster than its sequential version using CPU.' The abstract does not mention incremental or dynamic updates."
+   },
+   {
+    "url": "https://arxiv.org/html/2103.05162",
+    "quote_or_fact": "Prokopenko et al. (FDBSCAN): 'G-DBSCAN [Andrade et al., 2013] constructs the adjacency graph using an all-to-all computation on the GPU, and then executes a parallel breadth-first search with level synchronization.' The same paper reports that Mustafa et al. (2019) found G-DBSCAN fastest but needing about 166x the memory of CUDA-DClust 'due to storing the adjacency graph'."
+   },
+   {
+    "url": "https://arxiv.org/pdf/2303.09655",
+    "quote_or_fact": "RT-DBSCAN (Nagarajan & Kulkarni): 'Andrade et. al. proposed G-DBSCAN, where they built a graph over the dataset and performed parallel Breadth First Searches to mark reachable points as belonging to the same cluster.' Also: 'G-DBSCAN stores ε-neighborhood information for all points in a graph and uses BFS to find connected components.' G-DBSCAN ran out of GPU memory above 100K points."
+   },
+   {
+    "url": "https://doi.org/10.1016/j.procs.2013.05.200",
+    "quote_or_fact": "Primary-source caveat: the ScienceDirect full text and PDF returned HTTP 403 to automated fetching, so the body of the paper was not read directly. The mechanism (graph built on the GPU, then parallel BFS) is supported by the abstract's 'indexed using graphs' plus two independent papers that used or compared the original code. The 'batch, no incremental insertion/deletion' part rests on no source describing any update mechanism, together with the build-whole-graph-then-BFS design. It is not an explicit statement in the paper."
+   }
+  ]
+ },
+ "research:dbscan": {
+  "verdict": "confirmed",
+  "corrected_claim": "DBSCAN was introduced by Martin Ester, Hans-Peter Kriegel, Jörg Sander and Xiaowei Xu in \"A Density-Based Algorithm for Discovering Clusters in Large Spatial Databases with Noise\" at KDD-96 (AAAI Press, 1996, pp. 226-231). A core point is a point q whose Eps-neighborhood N_Eps(q) = {p in D | dist(q,p) <= Eps} holds at least MinPts points, i.e. |N_Eps(q)| >= MinPts. The paper calls this the \"core point condition\" in Definition 2. Because the neighborhood uses <= Eps, the count includes q itself.",
+  "exact_citation": "Martin Ester, Hans-Peter Kriegel, Jörg Sander, Xiaowei Xu. \"A Density-Based Algorithm for Discovering Clusters in Large Spatial Databases with Noise.\" In Proceedings of the Second International Conference on Knowledge Discovery and Data Mining (KDD-96), eds. E. Simoudis, J. Han, U. M. Fayyad, Portland, OR, AAAI Press, 1996, pp. 226-231. DBLP key: conf/kdd/EsterKSX96. Note: the paper has no DOI. The AAAI PDF is a scan and its readable parts show no page numbers, so the page range 226-231 comes from DBLP and other citing sources.",
+  "evidence": [
+   {
+    "url": "https://www2.cs.sfu.ca/~ester/papers/kdd_96.pdf",
+    "quote_or_fact": "Text extracted from the author's PDF copy with pypdf. Definition 1: \"The Eps-neighborhood of a point p, denoted by NEps(p), is defined by NEps(p) = {q ∈ D | dist(p,q) ≤ Eps}.\" Definition 2: \"A point p is directly density-reachable from a point q wrt. Eps, MinPts if 1) p ∈ NEps(q) and 2) |NEps(q)| ≥ MinPts (core point condition).\" The extraction garbled the ∈ and ≥ symbols; they are restored here from the AAAI copy and the context."
+   },
+   {
+    "url": "https://www2.cs.sfu.ca/~ester/papers/kdd_96.pdf",
+    "quote_or_fact": "Same paper: \"there are two kinds of points in a cluster, points inside of the cluster (core points) and points on the border of the cluster (border points)\" and \"at least o has to satisfy the core point condition and, consequently, the Eps-Neighborhood of o contains at least MinPts points.\" The author block reads: Martin Ester, Hans-Peter Kriegel, Jörg Sander, Xiaowei Xu, Institute for Computer Science, University of Munich."
+   },
+   {
+    "url": "https://cdn.aaai.org/KDD/1996/KDD96-037.pdf",
+    "quote_or_fact": "AAAI proceedings PDF. Its metadata gives the title \"A Density-Based Algorithm for Discovering Clusters in Large Spatial Databases with Noise\", the authors \"Ester, Martin;Kriegel, Hans-Peter;Sander, Jorg;Xu, Xiaowei\" and the subject \"KDD-96\"."
+   },
+   {
+    "url": "https://aaai.org/papers/kdd96-037-a-density-based-algorithm-for-discovering-clusters-in-large-spatial-databases-with-noise/",
+    "quote_or_fact": "The AAAI paper page lists the paper in the Proceedings of the Second International Conference on Knowledge Discovery and Data Mining (KDD-96), 1996, with authors Ester, Kriegel, Sander and Xu."
+   },
+   {
+    "url": "https://dblp.org/rec/conf/kdd/EsterKSX96.html",
+    "quote_or_fact": "DBLP record (from search results; the page itself blocked fetching): \"Martin Ester, Hans-Peter Kriegel, Jörg Sander, Xiaowei Xu: A Density-Based Algorithm for Discovering Clusters in Large Spatial Databases with Noise. KDD 1996: 226-231\"."
+   }
+  ]
+ },
+ "refute:fdbscan": {
+  "refuted": false,
+  "problems": [
+   "The sentence 'do not support incremental or streaming updates' rests on the paper not mentioning them, not on any explicit statement. The paper describes one-pass clustering of a fixed dataset that fits in GPU memory. It lists a 'batched mode' (incrementally computing neighborhoods for data larger than GPU memory) only as future work. Safer wording: 'the paper describes no incremental or streaming updates'.",
+   "The abstract hedges its own scope: 'This paper focuses on the low-dimensional (e.g., spatial) data', citing 3D cosmology data as the motivating example. Calling the targets '2D/3D spatial data' is a fair example, not a quote.",
+   "Crossref does not give the conference dates (Aug 7-10). It does confirm ICPP '23, Salt Lake City, pp. 503-512, DOI 10.1145/3605573.3605594, and the three ORNL authors. Leaving the dates out of the citation is safer."
+  ],
+  "final_claim": "Prokopenko, Lebrun-Grandié and Arndt, \"Fast tree-based algorithms for DBSCAN for low-dimensional data on GPUs\" (Proc. 52nd ICPP 2023, Salt Lake City, ACM, pp. 503-512, DOI 10.1145/3605573.3605594; arXiv:2103.05162), propose a GPU DBSCAN framework with two tree-based algorithms. FDBSCAN builds a bounding volume hierarchy (BVH) over the points. FDBSCAN-DenseBox builds the BVH from a mix of points and the boxes of dense cells taken from a regular grid of cell size eps/sqrt(d). Both merge clusters with the synchronization-free union-find of Jaiganesh and Burtscher (2018), calling Union during the tree traversal so neighbors are never stored. They are implemented in ArborX on top of Kokkos and are performance portable: the paper runs them on an AMD EPYC 7763 CPU, an Nvidia A100 and an AMD MI250X. They cluster a fixed dataset in one run; the paper describes no incremental or streaming updates and lists a batched mode only as future work. The work focuses on low-dimensional (e.g., spatial/3D) data, with experiments on datasets of up to 7 dimensions."
+ },
+ "research:gpu_dynamic": {
+  "verdict": "partly",
+  "corrected_claim": "In searches up to December 2026 (web, arXiv, Semantic Scholar-indexed sources), we found no published GPU algorithm for exact, fully dynamic DBSCAN that handles point deletions, including the cluster splits they cause, on the GPU. Exact fully dynamic DBSCAN exists on the CPU: IncDBSCAN (Ester et al., VLDB 1998) and the grid-based IncGridDBC (Neurocomputing, 2025). Fully dynamic variants with deletions exist only as approximations: Gan & Tao, SIGMOD 2017, with rho-double-approximate DBSCAN; and Shin et al., AISTATS 2025, with Euler Tour Trees. GPU DBSCAN work recomputes from scratch on static data: CUDA-DClust+, G-DBSCAN, tree-based GPU DBSCAN (ICPP 2023) and RT-DBSCAN. NVIDIA cuML's request for incremental DBSCAN (issue #6015) is still open. The nearest GPU building block is fully dynamic spanning-forest maintenance (Sahu et al., 2026), which does not address clustering. Because an exhaustive search cannot be guaranteed, this is a 'to our knowledge' gap, not a proven absence.",
+  "exact_citation": "Closest works:\n(1) J. Gan and Y. Tao, \"Dynamic Density Based Clustering,\" Proc. ACM SIGMOD 2017, pp. 1493-1507, doi:10.1145/3035918.3064050. CPU only. Fully dynamic exact and rho-approximate DBSCAN are hard; the paper gives a rho-double-approximate fully dynamic algorithm.\n(2) S. Shin, I. Shomorony, P. Macgregor, \"Dynamic DBSCAN with Euler Tour Sequences,\" AISTATS 2025, arXiv:2503.08246. CPU, approximate, supports insertions and deletions.\n(3) M. Ester, H.-P. Kriegel, J. Sander, M. Wimmer, X. Xu, \"Incremental Clustering for Mining in a Data Warehousing Environment,\" VLDB 1998. Exact IncDBSCAN on CPU, handles deletion and splits.\n(4) IncGridDBC: Incremental density-based clustering with grid partitioning on streaming data, Neurocomputing, 2025, S0925231225021320. CPU; claims results identical to DBSCAN. Full text was not accessible (HTTP 403).\n(5) A. Prokopenko et al., \"Fast tree-based algorithms for DBSCAN for low-dimensional data on GPUs,\" ICPP 2023, doi:10.1145/3605573.3605594, arXiv:2103.05162. Static GPU only.\n(6) V. Nagarajan, M. Kulkarni, \"RT-DBSCAN: Accelerating DBSCAN using Ray Tracing Hardware,\" IPDPS 2023, arXiv:2303.09655. Static GPU.\n(7) NVIDIA cuML issue #6015, \"[FEA] Incremental version of dbscan and hdbscan,\" opened 2024-08-08, still open.\n(8) A. Sahu, H. Singh, S. Nandy, G. Ramakrishna, \"Fully Dynamic Rooted Spanning Tree on GPU,\" IPDPSW (APDCM) 2026, arXiv:2607.20211. GPU dynamic connectivity, no clustering.",
+  "evidence": [
+   {
+    "url": "https://www.cse.cuhk.edu.hk/~taoyf/paper/sigmod17.pdf",
+    "quote_or_fact": "Abstract (Gan & Tao, SIGMOD 2017): 'we prove that the ρ-approximate version suffers from the very same hardness when the dataset is fully dynamic, namely, when both insertions and deletions are allowed.' CPU algorithms only; GPUs are not mentioned."
+   },
+   {
+    "url": "https://arxiv.org/abs/2503.08246",
+    "quote_or_fact": "Dynamic DBSCAN with Euler Tour Sequences (AISTATS 2025): O(d log^3 n + log^4 n) cost 'for every data point insertion and deletion'. Approximate (follows Esfandiari et al. 2021); GPUs are not mentioned."
+   },
+   {
+    "url": "https://github.com/NVIDIA/cuml/issues/6015",
+    "quote_or_fact": "Feature request for incremental DBSCAN/HDBSCAN in cuML, opened Aug 8, 2024 and still open. A maintainer in Sep 2026 doubts the GPU benefit for point-wise updates, which are 'likely to be latency-bound', and 'can't commit to upstream support'."
+   },
+   {
+    "url": "https://arxiv.org/pdf/2103.05162",
+    "quote_or_fact": "GPU DBSCAN with BVH and union-find on static data. No dynamic updates."
+   },
+   {
+    "url": "https://arxiv.org/pdf/2303.09655",
+    "quote_or_fact": "RT-DBSCAN uses RT cores to speed up static DBSCAN. Compares against G-DBSCAN and CUDA-DClust+, which are also static."
+   },
+   {
+    "url": "https://github.com/l3lackcurtains/fast-cuda-gpu-dbscan",
+    "quote_or_fact": "CUDA-DClust+: 'incremental' here means growing clusters through chains, not dataset updates or deletions."
+   },
+   {
+    "url": "https://www.sciencedirect.com/science/article/abs/pii/S0925231225021320",
+    "quote_or_fact": "IncGridDBC (Neurocomputing 2025): incremental grid-based density clustering on streams that claims results identical to DBSCAN. Per the search snippet it is CPU-based; the full text was not accessible (403)."
+   },
+   {
+    "url": "https://arxiv.org/abs/2607.20211",
+    "quote_or_fact": "Fully Dynamic Rooted Spanning Tree on GPU (IPDPSW 2026): about 2M insertions/s and 1.4M deletions/s for GPU spanning-forest maintenance. Does not mention DBSCAN or clustering, so it is a possible building block, not prior work on the claim itself."
+   },
+   {
+    "url": "https://arxiv.org/pdf/1701.09049",
+    "quote_or_fact": "BISD: batch-incremental SNN-DBSCAN with addition, deletion and a split phase. CPU only, and SNN-based rather than exact Euclidean DBSCAN."
+   },
+   {
+    "url": "https://arxiv.org/pdf/2506.18384",
+    "quote_or_fact": "Fully-Dynamic Parallel Algorithms for Single-Linkage Clustering: multicore CPU batch-dynamic with insertions and deletions. Not DBSCAN and not GPU."
+   }
+  ],
+  "closest_works": [
+   "Gan & Tao, Dynamic Density Based Clustering, SIGMOD 2017 (CPU, approximate fully dynamic)",
+   "Shin, Shomorony, Macgregor, Dynamic DBSCAN with Euler Tour Sequences, AISTATS 2025, arXiv:2503.08246 (CPU, approximate)",
+   "Ester et al., Incremental Clustering for Mining in a Data Warehousing Environment (IncDBSCAN), VLDB 1998 (CPU, exact)",
+   "IncGridDBC, Neurocomputing 2025 (CPU, exact incremental streaming)",
+   "Prokopenko et al., Fast tree-based DBSCAN on GPUs, ICPP 2023, arXiv:2103.05162 (GPU, static)",
+   "Nagarajan & Kulkarni, RT-DBSCAN, arXiv:2303.09655 (GPU RT cores, static)",
+   "CUDA-DClust+ / G-DBSCAN (GPU, static)",
+   "NVIDIA cuML issue #6015 incremental DBSCAN request (open)",
+   "Sahu et al., Fully Dynamic Rooted Spanning Tree on GPU, arXiv:2607.20211 (GPU dynamic connectivity, no clustering)",
+   "Bhattacharjee & Awekar, BISD batch-incremental SNN-DBSCAN, arXiv:1701.09049 (CPU)"
+  ]
+ },
+ "refute:gantao": {
+  "refuted": true,
+  "problems": [
+   "The original claim's framing is wrong. The paper's new lower bound is for fully dynamic rho-approximate DBSCAN in d >= 3 (Theorem 2), not for exact DBSCAN. For exact DBSCAN in d >= 3 the paper says efficient maintenance is impossible even with insertions only (Table 1: 'even if insertions only, corollary of [10]'). So 'insertion-only can be handled efficiently' does not hold for exact DBSCAN in d >= 3. It holds only for rho-approximate DBSCAN (Theorem 1, any fixed d) and for exact DBSCAN in 2D.",
+   "The original claim says the paper 'propose[s] rho-approximate' DBSCAN. That variant comes from the earlier paper [10] (Gan & Tao, SIGMOD 2015, pp. 519-530). The new variant in this paper is rho-double-approximate DBSCAN.",
+   "Minor points in the researcher's wording. The TODS 2017 paper is not cited in this paper; it exists independently, but only SIGMOD 2015 is reference [10]. Theorem 2 states Omega(n^{1/3}) amortized time and holds for any rho >= 0. Table 1 writes it with a tilde (Omega~). The 2D exact contribution bullet mentions only insertions, but Table 1 and Theorem 4 confirm fully dynamic O~(1) amortized updates. None of these points changes the substance of the corrected claim."
+  ],
+  "final_claim": "Gan and Tao, \"Dynamic Density Based Clustering\" (SIGMOD '17, Chicago, May 14-19, 2017, pp. 1493-1507, DOI 10.1145/3035918.3064050), study how to maintain DBSCAN clusters while points are inserted and deleted. Queries are answered through a new \"cluster-group-by\" (C-group-by) query, which groups an arbitrary subset Q of the points by cluster. For exact DBSCAN in d >= 3, they observe that no algorithm can have both O~(1) insertions and O~(|Q|) queries, even with insertions only. This is a corollary of their earlier static Omega(n^{4/3}) bound (SIGMOD 2015) and assumes that unit-spherical emptiness checking (USEC) is hard. In 2D, they give an exact algorithm that is fully dynamic, with O~(1) amortized updates and O~(|Q|) queries. For rho-approximate DBSCAN, introduced in their SIGMOD 2015 paper, they give an insertion-only algorithm with O~(1) amortized insertions and O~(|Q|) queries in any fixed dimension. They prove that fully dynamic rho-approximate DBSCAN is hard in d >= 3: an update or a query must take Omega(n^{1/3}) amortized time, even when |Q| = 2, unless USEC can be solved in o(n^{4/3}) time. Their new relaxation, rho-double-approximate DBSCAN, keeps the same \"sandwich guarantee\" and allows fully dynamic updates in O~(1) amortized time with O~(|Q|) queries in any fixed dimension."
+ },
+ "refute:gdbscan": {
+  "refuted": true,
+  "problems": [
+   "The full text of the paper could not be read: ScienceDirect returned HTTP 403. So 'the paper does not describe incremental insertion or deletion of points' is an unverified claim about the paper body. Only the abstract (via OpenAlex) and third-party descriptions confirm that no such mechanism is mentioned.",
+   "That G-DBSCAN is a batch, static algorithm is an inference from its design (build the whole adjacency graph, then run BFS). No source states it explicitly.",
+   "Confirmed: the bibliographic data (OpenAlex: vol. 18, pp. 369-378, 2013, DOI 10.1016/j.procs.2013.05.200), the abstract's 'indexes data using graphs', and Prokopenko et al. (arXiv 2103.05162): 'constructs the adjacency graph using an all-to-all computation on the GPU' plus a level-synchronized parallel BFS.",
+   "Confirmed: Mustafa et al. (2019), as cited in arXiv 2103.05162, found G-DBSCAN fastest but needing about 166x the memory of CUDA-DClust because it stores the adjacency graph. Prokopenko et al. say it runs out of memory 'at very modest problem sizes', even on a 40GB A100.",
+   "Not checked: the RT-DBSCAN figure that G-DBSCAN runs out of memory above 100K points. That PDF could not be parsed. The memory claim does not depend on it."
+  ],
+  "final_claim": "G-DBSCAN (Andrade, Ramos, Madeira, Sachetto, Ferreira, Rocha; Procedia Computer Science vol. 18, pp. 369-378, ICCS 2013) is a GPU-parallel version of DBSCAN that indexes the data as a graph. Later papers that ran the original code describe it as follows: it builds the epsilon-neighbourhood adjacency graph on the GPU with an all-to-all distance computation, then labels clusters with a level-synchronous parallel breadth-first search. It clusters a static dataset in one batch run. Neither its abstract nor the papers that describe it mention any incremental insertion or deletion of points. Because it stores the whole adjacency graph, it needs far more memory than other GPU DBSCAN codes (about 166x CUDA-DClust, according to Mustafa et al. 2019). It runs out of GPU memory at fairly modest dataset sizes, so it does not scale to large datasets."
+ },
+ "refute:dbscan": {
+  "refuted": false,
+  "problems": [
+   "Minor wording issue. The paper never defines a 'core point' as a separate term. Definition 2 gives the 'core point condition' |N_Eps(q)| >= MinPts inside the definition of direct density-reachability. Calling it 'a core point is a point q whose...' paraphrases the paper and is not a quote.",
+   "Minor wording issue. The paper never says the count includes q itself. That follows from dist(q,q)=0 <= Eps under Definition 1. The step is valid, but it is an inference and not stated text.",
+   "Citation note. The statement 'the paper has no DOI' is loosely worded. ACM DL lists the pseudo-DOI 10.5555/3001460.3001507, which is an ACM internal identifier and not a registered Crossref DOI. The publisher location is Menlo Park, CA (WorldCat), and Portland, OR is where the conference was held. The citation should not imply Portland is the place of publication.",
+   "I could not verify the claim that 'the AAAI PDF readable parts show no page numbers'. The page range 226-231 is confirmed independently by DBLP and the ACM DL listing."
+  ],
+  "final_claim": "DBSCAN was introduced by Martin Ester, Hans-Peter Kriegel, Jörg Sander and Xiaowei Xu in \"A Density-Based Algorithm for Discovering Clusters in Large Spatial Databases with Noise\". The paper appeared in the Proceedings of the Second International Conference on Knowledge Discovery and Data Mining (KDD-96, Portland, Oregon, August 1996), edited by E. Simoudis, J. Han and U. M. Fayyad, published by AAAI Press, pp. 226-231 (DBLP conf/kdd/EsterKSX96). Definition 1 of the paper sets the Eps-neighborhood as N_Eps(p) = {q in D | dist(p,q) <= Eps}. Definition 2 states the 'core point condition' |N_Eps(q)| >= MinPts. So a core point is one whose Eps-neighborhood contains at least MinPts points. Since dist(q,q) = 0 <= Eps, that count includes the point itself; this follows from the definition but the paper does not say it."
+ },
+ "refute:incdbscan": {
+  "refuted": true,
+  "problems": [
+   "\"The paper does not mention a CPU\" is literally false. Section 5 (p. 330) says \"the number of page accesses is used as a cost measure for database algorithms because the I/O time heavily dominates CPU time.\" What the paper lacks is any CPU-versus-GPU or hardware framing, not every mention of a CPU.",
+   "\"Does not mention ... parallel\" needs a caveat. Section 4.3 (p. 329) says the case-3 procedure runs \"starting in parallel from the elements of the set UpdSeed_Del\". Here \"in parallel\" means expanding from all seeds at once (a breadth-first search over a queue), not parallel hardware. Say \"no parallel-hardware framing\" so the slide does not contradict the paper's own wording.",
+   "\"Sequential, disk-based database algorithm\" is the researcher's interpretation, not the paper's wording. The paper supports this: updates are \"processed one at a time\" (Conclusions, p. 332), it is implemented in C++ on an R*-tree or M-tree, and cost is counted in region queries or page accesses. It should be presented as a description, not a quote.",
+   "The Removal case is paraphrased loosely. The paper says UpdSeed_Del is empty, meaning there are no core objects in the neighborhood of the objects that may have lost their core property. p is deleted, and eventually other objects in N_Eps(p) change from the former cluster C to noise. \"If this happens, the cluster C is completely removed.\" This is narrower than \"no core objects remain in the affected neighborhood\".",
+   "The evidence puts Section 4.3 Deletions on p. 328. It is on p. 329, and Section 4.2 Insertions is on p. 328.",
+   "Verified and correct: the bibliographic data (VLDB '98, pp. 323-333, five authors). The abstract's claim that insertions and deletions are handled and \"it can be proven that the incremental algorithm yields the same result as DBSCAN\". Lemma 1 and Lemma 2 each have a \"Proof (sketch)\". The conclusion says \"it was proven\". The three deletion cases. The breadth-first search for case 3. \"Usually, a cluster is split only into two parts.\""
+  ],
+  "final_claim": "Ester, Kriegel, Sander, Wimmer and Xu, \"Incremental Clustering for Mining in a Data Warehousing Environment\" (VLDB 1998, pp. 323-333), present IncrementalDBSCAN, an incremental version of DBSCAN that handles both insertions and deletions. It targets a data warehouse whose updates are applied in batches, for example overnight, and it processes them one at a time. The implementation is in C++ on an R*-tree or M-tree index. Cost is measured by the number of region queries (page accesses), on the grounds that \\\"I/O time heavily dominates CPU time\\\". The paper has no GPU or parallel-hardware framing. The authors state that, based on the formal definition of density-based clusters, the incremental algorithm can be proven to give the same result as rerunning DBSCAN. The support is Lemma 1 (affected objects) and Lemma 2 (seed objects), each with a proof sketch only. On a deletion (Section 4.3, p. 329) there are three cases. (1) Removal: UpdSeed_Del is empty. p and possibly other objects in its Eps-neighborhood become noise, and if that happens the former cluster is completely removed. (2) Reduction: the seed objects are directly density-reachable from each other, so the cluster only shrinks and some neighbors may become noise. (3) Potential split: the seed objects are not directly density-reachable from each other. A breadth-first, expand_cluster-style search from all seeds then decides whether the cluster splits (usually into two parts) or stays connected."
+ },
+ "refute:gpu_dynamic": {
+  "refuted": true,
+  "problems": [
+   "The corrected claim lists IncGridDBC (Neurocomputing 2025, vol. 657, 131460) as 'exact fully dynamic DBSCAN'. Every abstract and snippet I could reach describes only 'a new object insertion' and promises results 'identical to... standard DBSCAN'. None mentions deleting points, and the full text returns 403. It is supported only as exact incremental clustering with insertions, not as fully dynamic.",
+   "Two sentences contradict each other. One says exact fully dynamic DBSCAN exists on the CPU (IncDBSCAN, which does handle deletions and splits). The next says 'Fully dynamic variants with deletions exist only as approximations'. The precise point from Gan & Tao is different: they prove that exact and even rho-approximate fully dynamic DBSCAN cannot be updated efficiently in the worst case, so the only fully dynamic algorithms with efficient worst-case guarantees are the rho-double-approximate one (Gan & Tao) and the approximate LSH/Euler Tour Tree one (Shin et al.). IncDBSCAN is exact but has no such guarantee.",
+   "Several items were confirmed, so only the wording needs fixing. Sahu et al., arXiv:2607.20211, IPDPSW (APDCM 2026), four authors, does not mention clustering. cuML issue #6015 was opened 2024-08-08 and is still open, with csadorf's Sep 2026 comment that point-wise updates are 'latency-bound' and the team 'can't commit to upstream support'. Shin et al. support both insertions and deletions. Gan & Tao's hardness result is as stated. GPU DBSCAN work (G-DBSCAN, CUDA-DClust+, RT-DBSCAN, Prokopenko et al.) is static. My own searches found no GPU dynamic DBSCAN.",
+   "Minor: the 'no published work' conclusion still depends on search coverage, so keep the 'to our knowledge' hedge. Also, RT-DBSCAN at ICCS 2018 is a different, CPU/Spark-based paper with the same name as the IPDPS 2023 GPU RT-DBSCAN, so do not confuse the two."
+  ],
+  "final_claim": "To our knowledge, based on web, arXiv and Semantic Scholar-indexed searches through December 2026, no published GPU algorithm performs exact, fully dynamic DBSCAN, meaning it handles point deletions and the cluster splits they cause on the GPU. On the CPU, exact incremental DBSCAN with both insertions and deletions has existed since IncDBSCAN (Ester et al., VLDB 1998), though without efficient worst-case update guarantees. The grid-based IncGridDBC (Neurocomputing 657, 2025) produces results identical to DBSCAN, but the material we could access describes insertions only. Gan & Tao (SIGMOD 2017) proved that exact and even rho-approximate fully dynamic DBSCAN cannot be maintained efficiently in the worst case. The fully dynamic algorithms that do have efficient guarantees are therefore approximate: Gan & Tao's rho-double-approximate DBSCAN, and Shin, Shomorony and Macgregor's Euler Tour Tree method (AISTATS 2025, arXiv:2503.08246). GPU DBSCAN work clusters static data from scratch: G-DBSCAN, CUDA-DClust+, tree-based GPU DBSCAN (Prokopenko et al., ICPP 2023) and RT-DBSCAN (IPDPS 2023). The request for incremental DBSCAN/HDBSCAN in NVIDIA cuML (issue #6015, opened August 2024) is still open; in September 2026 the maintainers said point-wise updates are likely latency-bound and that they could not commit to upstream support. The nearest GPU building block is fully dynamic spanning-forest maintenance (Sahu et al., IPDPSW/APDCM 2026, arXiv:2607.20211), which does not address clustering. Because a search cannot be exhaustive, this is a gap as far as we know, not a proven absence."
+ }
+}

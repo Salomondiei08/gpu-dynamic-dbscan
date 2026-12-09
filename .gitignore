@@ -1,0 +1,14 @@
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+_bootstrap/
+results/bench_quick.json
+data/big*.csv
+.venv-slides/
+submission/
+data/real/
+docs/final/png/
+docs/proposal/png/
+STATUS.md
+PLAN.md
