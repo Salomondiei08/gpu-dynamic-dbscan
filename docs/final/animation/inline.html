@@ -1,0 +1,798 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<title>GPU Dynamic DBSCAN</title>
+<style>
+  :root {
+    --ink: #1F1F1F; --grey: #6B6B6B; --line: #9E9E9E; --faint: #C4C4C4; --panel: #F3F3F3;
+    --red: #8D021F; --bg: #FFFFFF;
+    --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  }
+  html, body { margin: 0; }
+  body { font-family: Arial, Helvetica, sans-serif; color: var(--ink); }
+  #wrap { position: relative; width: 100%; aspect-ratio: 16 / 9; overflow: hidden; border-radius: var(--radius, 8px); background: #fff; }
+  #stage { position: relative; width: 1600px; height: 900px; transform-origin: 0 0; position: absolute; left: 0; top: 0; background: var(--bg); }
+  canvas { position: absolute; inset: 0; width: 1600px; height: 900px; }
+  #title { position: absolute; top: 34px; left: 0; right: 0; text-align: center; font-size: 46px; letter-spacing: -0.2px; }
+  #kicker { position: absolute; top: 14px; left: 0; right: 0; text-align: center; font-size: 17px; color: var(--grey); }
+  #caption { position: absolute; left: 110px; right: 110px; bottom: 54px; min-height: 96px; font-size: 26px; line-height: 1.38;
+             text-align: center; transition: opacity 260ms var(--ease-out), transform 260ms var(--ease-out); }
+  #caption.out { opacity: 0; transform: translateY(6px); }
+  #caption b { font-weight: 700; } #caption .r { color: var(--red); font-weight: 700; }
+  #foot { position: absolute; left: 110px; right: 110px; bottom: 18px; text-align: center; font-size: 15px; color: var(--grey); }
+  #num { position: absolute; right: 26px; bottom: 16px; font-size: 14px; color: var(--grey); }
+  #bar { position: static; margin-top: 8px; flex-wrap: wrap; width: fit-content; font-size: 13px; display: flex; gap: 10px; align-items: center;
+         background: rgba(243,243,243,0.96); border: 1px solid var(--faint); border-radius: 10px; padding: 8px 12px;
+         font-size: 14px; color: var(--grey); transition: opacity 200ms ease; z-index: 5; }
+  #bar.hide { opacity: 0; pointer-events: none; }
+  #bar button { font: inherit; font-size: 14px; color: var(--ink); background: #fff; border: 1px solid var(--line); border-radius: 7px;
+                padding: 6px 12px; }
+  #bar button:active { transform: scale(0.97); }
+  .dots { display: flex; gap: 6px; }
+  .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--faint); }
+  .dot.on { background: var(--ink); }
+  @media (hover: hover) and (pointer: fine) { #bar button:hover { background: var(--panel); } }
+</style>
+<div id="wrap"><div id="stage">
+  <canvas id="cv" width="1600" height="900"></canvas>
+  <div id="kicker"></div>
+  <div id="title"></div>
+  <div id="caption"></div>
+  <div id="foot"></div>
+  <div id="num"></div>
+</div></div>
+<div id="bar">
+  <button id="prev" aria-label="Previous step">&larr; Back</button>
+  <button id="play" aria-label="Play or pause">Play</button>
+  <button id="next" aria-label="Next step">Next &rarr;</button>
+  <div class="dots" id="dots"></div>
+  <span id="pos"></span>
+  <span>&nbsp;&larr; &rarr; space 1&ndash;6 H F</span>
+</div>
+<script>
+/* Real algorithm logic for the explainer animation.
+ *
+ * Same definitions as src/dyndbscan/gpu.py, on small 2D toy data so every frame
+ * of the animation is an actual result, not a drawing:
+ *   neighbors(p) = points within eps of p (p included), core = >= minPts neighbors,
+ *   cluster = connected component of cores, border = non-core next to a core, noise = rest.
+ * insertTrace() follows DynamicDBSCAN.insert, deleteTrace() follows
+ * DynamicDBSCAN.delete with mode "seeded" (_delete_seeded), round by round.
+ * Runs in the browser (window.DB) and in Node (module.exports) for checking.
+ */
+(function (root) {
+  "use strict";
+
+  function rng(seed) {                       // mulberry32: deterministic data
+    let a = seed >>> 0;
+    return function () {
+      a = (a + 0x6d2b79f5) >>> 0;
+      let t = a;
+      t = Math.imul(t ^ (t >>> 15), t | 1);
+      t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+  function gauss(r) {
+    const u = Math.max(r(), 1e-12), v = r();
+    return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v);
+  }
+
+  const d2 = (a, b) => (a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2;
+
+  function neighbors(P, alive, eps) {
+    const e2 = eps * eps, n = P.length, nb = [];
+    for (let i = 0; i < n; i++) {
+      const row = [];
+      if (alive[i]) for (let j = 0; j < n; j++) if (alive[j] && d2(P[i], P[j]) <= e2) row.push(j);
+      nb.push(row);
+    }
+    return nb;
+  }
+
+  /* Full DBSCAN (version A/B semantics). Border points take the largest
+   * neighboring core label, like _assign_border (max over core-neighbor labels). */
+  function dbscan(P, alive, eps, minPts) {
+    const n = P.length, nb = neighbors(P, alive, eps);
+    const core = nb.map((r, i) => alive[i] && r.length >= minPts);
+    const label = new Array(n).fill(-1);
+    let next = 0;
+    for (let i = 0; i < n; i++) {
+      if (!core[i] || label[i] >= 0) continue;
+      const stack = [i]; label[i] = next;
+      while (stack.length) {
+        const p = stack.pop();
+        for (const q of nb[p]) if (core[q] && label[q] < 0) { label[q] = next; stack.push(q); }
+      }
+      next++;
+    }
+    for (let i = 0; i < n; i++) {
+      if (!alive[i] || core[i]) continue;
+      let best = -1;
+      for (const q of nb[i]) if (core[q]) best = Math.max(best, label[q]);
+      label[i] = best;
+    }
+    return { core, label, count: nb.map((r) => r.length), nb, nClusters: next };
+  }
+
+  /* Same clustering? Cores must be partitioned identically, noise must be equal,
+   * borders must sit in a cluster that one of their core neighbors belongs to. */
+  function sameClustering(a, b, alive, nb) {
+    const map = new Map(), back = new Map();
+    for (let i = 0; i < alive.length; i++) {
+      if (!alive[i]) continue;
+      if (a.core[i] !== b.core[i]) return "core flags differ at " + i;
+      if ((a.label[i] < 0) !== (b.label[i] < 0)) return "noise differs at " + i;
+      if (!a.core[i]) continue;
+      const x = a.label[i], y = b.label[i];
+      if (map.has(x) && map.get(x) !== y) return "core partition differs at " + i;
+      if (back.has(y) && back.get(y) !== x) return "core partition differs at " + i;
+      map.set(x, y); back.set(y, x);
+    }
+    for (let i = 0; i < alive.length; i++) {
+      if (!alive[i] || a.core[i] || a.label[i] < 0) continue;
+      if (map.get(a.label[i]) !== b.label[i]) {
+        const ok = nb[i].some((q) => b.core[q] && b.label[q] === b.label[i]);
+        if (!ok) return "border " + i + " in a cluster it does not touch";
+      }
+    }
+    return null;
+  }
+
+  // ------------------------------------------------------------------ data
+  function blob(r, cx, cy, sd, m, out) { for (let k = 0; k < m; k++) out.push([cx + sd * gauss(r), cy + sd * gauss(r)]); }
+
+  /* Insertion scene: clusters P (left) and Q (right) with a gap, a far cluster S,
+   * some noise.  The new batch fills the gap (a two-row strip) plus two loners. */
+  function insertData() {
+    const r = rng(7), old = [];
+    blob(r, 3.4, 4.7, 0.42, 34, old);        // P
+    blob(r, 8.6, 4.6, 0.42, 34, old);        // Q
+    blob(r, 12.9, 6.3, 0.38, 26, old);       // S, far away: never re-examined
+    for (const p of [[1.3, 2.0], [6.0, 7.6], [10.8, 2.2], [14.6, 3.3], [5.8, 1.9], [11.4, 7.9]]) old.push(p);
+    const nw = [];
+    for (let k = 0; k < 9; k++) {
+      const x = 3.95 + k * 0.48;
+      nw.push([x, 4.52 + 0.1 * gauss(r)], [x + 0.2, 4.82 + 0.1 * gauss(r)]);
+    }
+    nw.push([6.3, 2.6], [13.9, 1.8]);
+    return { eps: 0.6, minPts: 5, old, nw };
+  }
+
+  /* Deletion scene: one dumbbell cluster: small blob left, big blob right,
+   * a two-row bridge.  Forgetting one bridge column cuts it. */
+  function deleteData() {
+    const r = rng(11), P = [];
+    blob(r, 2.6, 4.7, 0.36, 24, P);          // small side
+    const bridge = [];
+    for (let k = 0; k < 15; k++) {
+      const x = 3.35 + k * 0.38;
+      bridge.push(P.length); P.push([x, 4.62]);
+      bridge.push(P.length); P.push([x, 4.84]);
+    }
+    blob(r, 9.75, 4.7, 0.55, 80, P);          // big side
+    for (const p of [[1.2, 7.4], [6.2, 2.0], [7.6, 7.7], [13.8, 2.3], [14.4, 7.3]]) P.push(p);
+    const col = 3;                            // forget bridge column 3 (both rows)
+    const del = [bridge[2 * col], bridge[2 * col + 1]];
+    return { eps: 0.45, minPts: 5, P, del, bridge };
+  }
+
+  // ------------------------------------------------------------ insertion (D)
+  function insertTrace(data) {
+    const { eps, minPts, old, nw } = data;
+    const P = old.concat(nw), n0 = old.length, n = P.length;
+    const aliveOld = P.map((_, i) => i < n0);
+    const before = dbscan(P, aliveOld, eps, minPts);
+    const alive = P.map(() => true);
+    const nb = neighbors(P, alive, eps);
+    // 1. affected = old points within eps of a new point
+    const affected = [];
+    for (let i = 0; i < n0; i++) if (nb[i].some((q) => q >= n0)) affected.push(i);
+    // 2. counts and cores
+    const count = nb.map((r) => r.length);
+    const core = count.map((c) => c >= minPts);
+    const promoted = affected.filter((i) => core[i] && !before.core[i]);
+    const newCore = [];
+    for (let i = n0; i < n; i++) if (core[i]) newCore.push(i);
+    // 3. merge: labels joined by edges between new/promoted cores and any core
+    const label = before.label.slice();
+    let next = before.nClusters;
+    const fresh = promoted.concat(newCore);
+    for (const i of fresh) label[i] = next++;
+    const parent = new Map();
+    const find = (x) => { while (parent.has(x) && parent.get(x) !== x) x = parent.get(x); return x; };
+    const union = (a, b) => { a = find(a); b = find(b); if (a !== b) parent.set(Math.max(a, b), Math.min(a, b)); };
+    for (const i of fresh) for (const q of nb[i]) if (core[q]) union(label[i], label[q]);
+    for (let i = 0; i < n; i++) if (label[i] >= 0 && core[i]) label[i] = find(label[i]);
+    for (let i = 0; i < n; i++) {
+      if (core[i]) continue;
+      let best = -1;
+      for (const q of nb[i]) if (core[q]) best = Math.max(best, label[q]);
+      label[i] = best;
+    }
+    const after = { core, label };
+    const full = dbscan(P, alive, eps, minPts);
+    return { P, n0, eps, minPts, before, affected, promoted, newCore, after, full,
+             check: sameClustering(after, full, alive, nb) };
+  }
+
+  // ------------------------------------------------------------- deletion (E)
+  function deleteTrace(data) {
+    const { eps, minPts, P, del } = data;
+    const n = P.length;
+    const alive0 = P.map(() => true);
+    const before = dbscan(P, alive0, eps, minPts);
+    const alive = alive0.slice();
+    for (const i of del) alive[i] = false;
+    const nb = neighbors(P, alive, eps);
+    const count = nb.map((r) => r.length);
+    // lost cores: deleted cores + demoted cores
+    const delCores = del.filter((i) => before.core[i]);
+    const demoted = [];
+    for (let i = 0; i < n; i++) if (alive[i] && before.core[i] && count[i] < minPts) demoted.push(i);
+    const lost = delCores.concat(demoted);
+    const core = before.core.map((c, i) => alive[i] && c && count[i] >= minPts);
+    const affLabels = new Set(lost.map((i) => before.label[i]));
+    const sCore = [];
+    for (let i = 0; i < n; i++) if (core[i] && affLabels.has(before.label[i])) sCore.push(i);
+    // seeds: remaining cores of affected clusters within eps of a lost core
+    const e2 = eps * eps;
+    const seeds = sCore.filter((i) => lost.some((p) => d2(P[i], P[p]) <= e2));
+    // seeded parallel search, one hop per round, all searches at once
+    const owner = new Map(), parent = seeds.map((_, k) => k);
+    seeds.forEach((s, k) => owner.set(s, k));
+    const find = (x) => { while (parent[x] !== x) x = parent[x]; return x; };
+    const union = (a, b) => { a = find(a); b = find(b); if (a !== b) parent[Math.max(a, b)] = Math.min(a, b); };
+    const clusterOf = (k) => before.label[seeds[k]];
+    let frontier = seeds.slice();
+    const rounds = [];
+    const snap = (resolvedNow) => rounds.push({
+      owner: new Map([...owner].map(([p, k]) => [p, find(k)])), frontier: frontier.slice(), resolvedNow });
+    const done = new Set(), keep = new Map(), groupsAtEnd = new Map();
+    snap(false);
+    for (let round = 1; round < 500; round++) {
+      // status per cluster: groups K, growing groups A
+      const groups = new Map(), active = new Map();
+      for (let k = 0; k < seeds.length; k++) {
+        const c = clusterOf(k), g = find(k);
+        if (!groups.has(c)) groups.set(c, new Set());
+        groups.get(c).add(g);
+      }
+      for (const p of frontier) {
+        const k = owner.get(p), c = clusterOf(k);
+        if (!active.has(c)) active.set(c, new Set());
+        active.get(c).add(find(k));
+      }
+      for (const [c, gs] of groups) {
+        if (done.has(c)) continue;
+        const A = active.has(c) ? active.get(c).size : 0;
+        if (gs.size === 1 || A <= 1) {
+          done.add(c);
+          groupsAtEnd.set(c, gs.size);
+          // keep the still-growing group, else the largest one
+          const size = new Map();
+          for (const [, k] of owner) { const g = find(k); size.set(g, (size.get(g) || 0) + 1); }
+          let best = null, bestScore = -1;
+          for (const g of gs) {
+            const grow = active.has(c) && active.get(c).has(g);
+            const score = (grow ? 1e9 : 0) + (size.get(g) || 0);
+            if (score > bestScore) { bestScore = score; best = g; }
+          }
+          keep.set(c, best);
+        }
+      }
+      if (done.size === affLabels.size) { rounds[rounds.length - 1].resolvedNow = true; break; }
+      frontier = frontier.filter((p) => !done.has(clusterOf(owner.get(p))));
+      if (!frontier.length) break;
+      // expand every frontier point one hop
+      const claim = new Map();
+      for (const p of frontier) {
+        const po = owner.get(p);
+        for (const q of nb[p]) {
+          if (!core[q] || !affLabels.has(before.label[q])) continue;
+          if (owner.has(q)) { if (find(owner.get(q)) !== find(po)) union(po, owner.get(q)); }
+          else {
+            if (!claim.has(q)) claim.set(q, []);
+            claim.get(q).push(po);
+          }
+        }
+      }
+      for (const [q, os] of claim) {
+        const m = Math.min(...os);
+        owner.set(q, m);
+        for (const o of os) union(o, m);
+      }
+      frontier = [...claim.keys()];
+      snap(false);
+    }
+    // relabel finished pieces of split clusters
+    const label = before.label.slice();
+    for (const i of del) label[i] = -1;
+    let next = before.nClusters;
+    const newLabelOf = new Map(), relabeled = [];
+    for (const [p, k] of owner) {
+      const c = clusterOf(k), g = find(k);
+      if ((groupsAtEnd.get(c) || 1) >= 2 && g !== keep.get(c)) {
+        if (!newLabelOf.has(g)) newLabelOf.set(g, next++);
+        label[p] = newLabelOf.get(g);
+        relabeled.push(p);
+      }
+    }
+    // border repair: non-cores next to a lost or relabelled core
+    const Y = lost.concat(relabeled), repaired = [];
+    for (let i = 0; i < n; i++) {
+      if (!alive[i] || core[i]) continue;
+      if (!Y.some((y) => d2(P[i], P[y]) <= e2)) continue;
+      let best = -1;
+      for (const q of nb[i]) if (core[q]) best = Math.max(best, label[q]);
+      label[i] = best;
+      repaired.push(i);
+    }
+    const after = { core, label };
+    const full = dbscan(P, alive, eps, minPts);
+    const visited = owner.size;
+    return { P, del, eps, minPts, before, demoted, lost, sCore, seeds, rounds, keep, after, full,
+             relabeled, repaired, visited, alive,
+             splits: [...groupsAtEnd.values()].filter((k) => k >= 2).length,
+             check: sameClustering(after, full, alive, nb) };
+  }
+
+  // ------------------------------------------------------- sphere (scene 1)
+  /* Topics as arcs on great circles of the unit sphere, like data.make_memories. */
+  function sphereData() {
+    const r = rng(3), pts = [], topic = [];
+    const unit = (v) => { const l = Math.hypot(...v); return v.map((x) => x / l); };
+    for (let c = 0; c < 7; c++) {
+      const a = unit([gauss(r), gauss(r), gauss(r)]);
+      let b = [gauss(r), gauss(r), gauss(r)];
+      const dot = a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+      b = unit(b.map((x, i) => x - dot * a[i]));
+      for (let k = 0; k < 46; k++) {
+        const t = r() * 0.9;
+        pts.push(unit(a.map((x, i) => Math.cos(t) * x + Math.sin(t) * b[i] + 0.035 * gauss(r))));
+        topic.push(c);
+      }
+    }
+    for (let k = 0; k < 40; k++) { pts.push(unit([gauss(r), gauss(r), gauss(r)])); topic.push(-1); }
+    return { pts, topic };
+  }
+
+  const api = { rng, dbscan, neighbors, sameClustering, insertData, deleteData, insertTrace, deleteTrace, sphereData };
+  if (typeof module !== "undefined" && module.exports) module.exports = api;
+  else root.DB = api;
+})(typeof window !== "undefined" ? window : globalThis);
+
+</script>
+<script>
+"use strict";
+const C = { ink: "#1F1F1F", grey: "#6B6B6B", mid: "#8F8F8F", line: "#9E9E9E", faint: "#C4C4C4", panel: "#F3F3F3", red: "#8D021F", bg: "#FFFFFF" };
+const W = 1600, H = 900;
+const cv = document.getElementById("cv"), ctx = cv.getContext("2d");
+const DPR = Math.max(1, Math.min(3, window.devicePixelRatio || 1));
+cv.width = W * DPR; cv.height = H * DPR; ctx.scale(DPR, DPR);
+const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+// ---------------------------------------------------------------- easing (strong curves, no ease-in)
+const bez = (x1, y1, x2, y2) => (t) => {               // cubic-bezier solver
+  if (t <= 0) return 0; if (t >= 1) return 1;
+  let u = t;
+  for (let i = 0; i < 8; i++) {
+    const x = 3 * x1 * u * (1 - u) ** 2 + 3 * x2 * u * u * (1 - u) + u ** 3 - t;
+    const dx = 3 * x1 * (1 - u) ** 2 + 6 * (x2 - x1) * u * (1 - u) + 3 * (1 - x2) * u * u;
+    if (Math.abs(dx) < 1e-6) break; u -= x / dx; u = Math.min(1, Math.max(0, u));
+  }
+  return 3 * y1 * u * (1 - u) ** 2 + 3 * y2 * u * u * (1 - u) + u ** 3;
+};
+const easeOut = bez(0.23, 1, 0.32, 1), easeInOut = bez(0.77, 0, 0.175, 1);
+const clamp = (x) => Math.max(0, Math.min(1, x));
+const P = (t, delay, dur, e = easeOut) => e(clamp((t - delay) / dur));   // progress of a tween
+const mix = (a, b, k) => a + (b - a) * k;
+function mixColor(a, b, k) {
+  const pa = [1, 3, 5].map((i) => parseInt(a.slice(i, i + 2), 16)), pb = [1, 3, 5].map((i) => parseInt(b.slice(i, i + 2), 16));
+  return "rgb(" + pa.map((v, i) => Math.round(mix(v, pb[i], k))).join(",") + ")";
+}
+
+// ---------------------------------------------------------------- data (real results from dbscan.js)
+const INS = DB.insertTrace(DB.insertData());
+const DEL = DB.deleteTrace(DB.deleteData());
+const SPH = DB.sphereData();
+if (INS.check || DEL.check) console.error("animation data does not match a full rerun", INS.check, DEL.check);
+
+function mapper(points) {           // data units -> stage pixels, plot area y 150..735
+  let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+  for (const [x, y] of points) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
+  const m = 0.45, s = Math.min(1380 / (x1 - x0 + 2 * m), 560 / (y1 - y0 + 2 * m));
+  const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
+  const f = ([x, y]) => [W / 2 + (x - cx) * s, 445 - (y - cy) * s];
+  f.s = s; return f;
+}
+const mapI = mapper(INS.P), mapD = mapper(DEL.P);
+
+// ---------------------------------------------------------------- drawing primitives
+function disc(x, y, r, fill, alpha = 1) { ctx.globalAlpha = alpha; ctx.fillStyle = fill; ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill(); ctx.globalAlpha = 1; }
+function ring(x, y, r, stroke, w = 2, alpha = 1, fill = null) {
+  ctx.globalAlpha = alpha; ctx.beginPath(); ctx.arc(x, y, r, 0, 7);
+  if (fill) { ctx.fillStyle = fill; ctx.fill(); }
+  ctx.strokeStyle = stroke; ctx.lineWidth = w; ctx.stroke(); ctx.globalAlpha = 1;
+}
+function cross(x, y, r, color, w = 3.2, alpha = 1) {
+  ctx.globalAlpha = alpha; ctx.strokeStyle = color; ctx.lineWidth = w; ctx.lineCap = "round"; ctx.beginPath();
+  ctx.moveTo(x - r, y - r); ctx.lineTo(x + r, y + r); ctx.moveTo(x + r, y - r); ctx.lineTo(x - r, y + r); ctx.stroke(); ctx.globalAlpha = 1;
+}
+function tri(x, y, r, fill, alpha = 1) {
+  ctx.globalAlpha = alpha; ctx.fillStyle = fill; ctx.beginPath();
+  ctx.moveTo(x, y - r); ctx.lineTo(x + r * 0.9, y + r * 0.62); ctx.lineTo(x - r * 0.9, y + r * 0.62); ctx.closePath(); ctx.fill(); ctx.globalAlpha = 1;
+}
+function text(s, x, y, size = 20, color = C.grey, align = "center", weight = "normal") {
+  ctx.fillStyle = color; ctx.font = `${weight} ${size}px Arial`; ctx.textAlign = align; ctx.textBaseline = "middle"; ctx.fillText(s, x, y);
+}
+function pill(s, x, y, color = C.ink, size = 19) {
+  ctx.font = `bold ${size}px Arial`; const w = ctx.measureText(s).width + 30;
+  ctx.fillStyle = C.bg; ctx.strokeStyle = color; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.roundRect(x - w / 2, y - 19, w, 38, 19); ctx.fill(); ctx.stroke();
+  text(s, x, y + 1, size, color, "center", "bold");
+}
+
+/* One point in cluster style: style 0 = black, 1 = grey, 2 = hollow; core = disc, border = small ring, noise = faint dot. */
+const STYLE = [C.ink, C.mid, "hollow"];
+function point(x, y, kind, style, alpha = 1, scale = 1) {
+  if (kind === "noise") { disc(x, y, 3.6 * scale, C.faint, alpha); return; }
+  const col = STYLE[style] === "hollow" ? C.ink : STYLE[style];
+  if (kind === "core") {
+    if (STYLE[style] === "hollow") ring(x, y, 6.2 * scale, C.ink, 2, alpha, C.bg); else disc(x, y, 7 * scale, col, alpha);
+  } else ring(x, y, 4.8 * scale, col, 1.8, alpha, C.bg);
+}
+function kindOf(st, i) { return st.label[i] < 0 ? "noise" : st.core[i] ? "core" : "border"; }
+
+// ---------------------------------------------------------------- scenes
+const N0 = INS.n0, NI = INS.P.length;
+const insNew = [...Array(NI - N0).keys()].map((k) => N0 + k);
+const affSet = new Set(INS.affected), promSet = new Set(INS.promoted);
+// insertion: label slots before (P = 0, Q = 1, S = 2 by x position)
+function slotsByX(st, idxs, P, order) {
+  const sx = new Map();
+  for (const i of idxs) { const l = st.label[i]; if (l < 0) continue; if (!sx.has(l)) sx.set(l, []); sx.get(l).push(P[i][0]); }
+  const labs = [...sx.keys()].sort((a, b) => sx.get(a).reduce((s, v) => s + v, 0) / sx.get(a).length - sx.get(b).reduce((s, v) => s + v, 0) / sx.get(b).length);
+  const m = new Map(); labs.forEach((l, k) => m.set(l, order[k])); return m;
+}
+const slotBefore = slotsByX(INS.before, [...Array(N0).keys()], INS.P, [0, 1, 2]);
+const fullAfter = INS.after;
+const qLabel = [...slotBefore].find(([, s]) => s === 1)[0];
+const stripX = insNew.slice(0, -2).reduce((s, i) => s + INS.P[i][0], 0) / (insNew.length - 2);
+
+// deletion: groups
+const delSet = new Set(DEL.del), lostSet = new Set(DEL.lost), demSet = new Set(DEL.demoted), seedSet = new Set(DEL.seeds);
+const sCoreSet = new Set(DEL.sCore), relSet = new Set(DEL.relabeled), repSet = new Set(DEL.repaired);
+const gapX = DEL.P[DEL.del[0]][0];
+const lastRound = DEL.rounds[DEL.rounds.length - 1];
+const visitedRound = new Map();                         // point -> round first visited
+DEL.rounds.forEach((r, k) => { for (const p of r.owner.keys()) if (!visitedRound.has(p)) visitedRound.set(p, k); });
+const sideOf = (p) => (DEL.P[p][0] < gapX ? "L" : "R");
+const touched = new Set([...DEL.lost, ...visitedRound.keys(), ...DEL.repaired]);
+const nAlive = DEL.alive.filter(Boolean).length;
+const touchedAlive = [...touched].filter((i) => DEL.alive[i]).length;
+const leftLab = DEL.after.label[DEL.seeds.find((s) => sideOf(s) === "L")];
+const finalCol = (i) => (DEL.after.label[i] === leftLab ? C.mid : C.ink);
+
+const SCENES = [
+  { kicker: "1 / 6", title: "The Memory Bank", steps: [
+    { dur: 1600, cap: "An AI agent stores every memory as an <b>embedding</b>: a vector of length 1. Similar memories point in similar directions, so they sit <b>close together on the sphere</b>." },
+    { dur: 900, cap: "<b>DBSCAN</b> groups dense regions into clusters (topics) and leaves isolated memories as <b>noise</b>. Distance = cosine distance, the angle between two memories." },
+    { dur: 700, cap: "The bank never stops changing: memories are <b>added</b> after every task and old ones are <b>forgotten</b>. Next, one small region, drawn flat." },
+  ], foot: "7 topics drawn as arcs on the unit sphere, like the project's data generator (3 dimensions here; 64 to 768 in the experiments).", draw: drawSphere },
+  { kicker: "2 / 6", title: "Adding Memories", steps: [
+    { dur: 900, cap: "Before: <b>three clusters</b> (black, grey, white) and a few noise memories. A batch ΔM<sub>t</sub> of new memories arrives." },
+    { dur: 1300, cap: "<span class='r'>New memories</span> land in the gap between two clusters, plus two loners far away." },
+    { dur: 1600, cap: `Only memories within ε of a new one can change: the <span class='r'>affected set A<sub>t</sub></span>, ${INS.affected.length} of ${N0}. Everything else is <b>never re-examined</b>.` },
+  ], foot: "Toy 2D example computed by the same rules as the project code (ε = 0.6, MinPts = 5); checked against scikit-learn.", draw: drawInsert },
+  { kicker: "3 / 6", title: "Merging", steps: [
+    { dur: 1100, cap: `Recount neighbors on the GPU, one thread per memory: <b>${INS.newCore.length} new</b> and <b>${INS.promoted.length} old</b> memories become core points.` },
+    { dur: 2300, cap: "The new cores connect black and grey. <b>Union-find</b> merges the two labels: <b>adding can only join clusters</b>. (The wave is drawn for clarity; the GPU relabels all at once.)" },
+    { dur: 700, cap: `<b>3 clusters → 2</b>, exactly the result of a full rerun. This part is the borrowed base (incremental DBSCAN, Ester et al. 1998, on the GPU).` },
+  ], foot: "Toy 2D example; final labels checked against scikit-learn DBSCAN.", draw: drawMerge },
+  { kicker: "4 / 6", title: "Forgetting", steps: [
+    { dur: 900, cap: "One cluster: a <b>small group</b> and a <b>big group</b> joined by a thin bridge of memories." },
+    { dur: 1100, cap: `The agent <span class='r'>forgets ${DEL.del.length} memories R<sub>t</sub></span> in the middle of the bridge.` },
+    { dur: 1300, cap: `Their neighbors lose neighbors: <b>${DEL.demoted.length} cores fall below MinPts</b>. Lost cores L<sub>t</sub> = ${DEL.del.length} forgotten + ${DEL.demoted.length} demoted.` },
+    { dur: 900, cap: `<b>Is the cluster cut in two?</b> Union-find can only join, it cannot split. A full rerun would re-check all ${nAlive} memories. <span class='r'>This is the case no GPU DBSCAN we found handles.</span>` },
+  ], foot: "Toy 2D example (ε = 0.45, MinPts = 5).", draw: drawForget },
+  { kicker: "5 / 6", title: "Parallel Split Search", steps: [
+    { dur: 1100, cap: `<b>Seeds Z<sub>t</sub></b>: the ${DEL.seeds.length} remaining cores next to a lost core. Every piece of a split cluster must contain a seed, so we only follow the seeds.` },
+    { dur: 900 * (DEL.rounds.length - 1) + 300, cap: "<b>All searches grow at once</b>, one hop per round: one matrix product per round on the GPU. Searches that meet are merged with union-find." },
+    { dur: 1300, cap: `Round ${DEL.rounds.length - 1}: the <b>left search stopped</b> without meeting the right one, so it is a separate piece with a <b>new label</b>. The right search is still growing: it keeps the old label. <b>Stop.</b>` },
+    { dur: 1100, cap: `Border points next to a changed core are re-attached. <b>${DEL.sCore.length - DEL.visited} of ${DEL.sCore.length} cores were never visited</b>, and the result equals a full rerun.` },
+  ], foot: "Real run of the seeded search on the toy example (as in _delete_seeded). In the project an automatic rule uses it for big topics and rebuilds small ones.", draw: drawSearch },
+  { kicker: "6 / 6", title: "Why It Is Faster", steps: [
+    { dur: 2200, cap: `A full rerun re-checks <b>every memory</b> (${nAlive}). The update only touches the area around the change (${touchedAlive}).` },
+    { dur: 1400, cap: "Measured on one RTX A6000 with <b>100,000 memories</b>. Every update gave <b>exactly the same clusters</b> as a full rerun." },
+  ], foot: "Source: results/bench_full.json (synthetic 64-D memories, median of repeats). Forgetting 1,000 at once gains only 2.7×; above 30% of the bank the program falls back to a full rerun.", draw: drawSpeed },
+];
+
+// ---- scene 1: sphere
+let spin = 0;
+function drawSphere(step, t) {
+  const R = 285, cx = W / 2, cy = 430, a = spin, b = 0.42;
+  const rot = ([x, y, z]) => {
+    const x1 = Math.cos(a) * x + Math.sin(a) * z, z1 = -Math.sin(a) * x + Math.cos(a) * z;
+    return [x1, Math.cos(b) * y - Math.sin(b) * z1, Math.sin(b) * y + Math.cos(b) * z1];
+  };
+  ring(cx, cy, R, C.faint, 1.5);
+  const circle = (f) => {                                   // great circle as polyline, back half lighter
+    for (let k = 0; k < 120; k++) {
+      const p = rot(f(k / 120 * 2 * Math.PI)), q = rot(f((k + 1) / 120 * 2 * Math.PI));
+      ctx.strokeStyle = p[2] > 0 ? "#E2E2E2" : "#F0F0F0"; ctx.lineWidth = 1.2; ctx.beginPath();
+      ctx.moveTo(cx + R * p[0], cy - R * p[1]); ctx.lineTo(cx + R * q[0], cy - R * q[1]); ctx.stroke();
+    }
+  };
+  circle((u) => [Math.cos(u), 0, Math.sin(u)]);
+  circle((u) => [Math.cos(u), Math.sin(u), 0]);
+  circle((u) => [0, Math.sin(u), Math.cos(u)]);
+  const order = SPH.pts.map((p, i) => [rot(p), i]).sort((u, v) => u[0][2] - v[0][2]);
+  const tIn = step === 0 ? t : 1e9, tHi = step === 1 ? t : step > 1 ? 1e9 : -1;
+  for (const [[x, y, z], i] of order) {
+    const k = P(tIn, (i % 37) * 28, 700);
+    const depth = (z + 1) / 2, alpha = (0.22 + 0.78 * depth) * k;
+    const topic = SPH.topic[i];
+    let col = topic < 0 ? C.faint : C.ink;
+    if (topic === 0 && tHi >= 0) col = mixColor(C.ink, C.red, P(tHi, 0, 700));
+    const r = (topic < 0 ? 2.6 : 3.6 + 2.4 * depth) * mix(0.9, 1, k);
+    disc(cx + R * x, cy - R * y, r, col, alpha);
+  }
+  if (tHi >= 0) {
+    const k = P(tHi, 300, 700);
+    text("one topic = one cluster", cx + R + 150, cy - 150, 20, C.red, "center");
+    ctx.globalAlpha = k; text("noise: isolated memories", cx - R - 150, cy + 170, 18, C.grey, "center"); ctx.globalAlpha = 1;
+  }
+  text("memory bank B", cx, cy + R + 30, 18, C.grey);
+}
+
+// ---- scene 2: insertion, affected set
+function drawInsert(step, t) {
+  const showNew = step === 1 ? t : step > 1 ? 1e9 : -1;
+  const showAff = step === 2 ? t : step > 2 ? 1e9 : -1;
+  const dim = showAff >= 0 ? P(showAff, 500, 900) : 0;
+  // eps circles
+  if (showAff >= 0) {
+    insNew.forEach((i, k) => {
+      const [x, y] = mapI(INS.P[i]), r = INS.eps * mapI.s * P(showAff, k * 30, 900);
+      ring(x, y, r, C.red, 1.2, 0.45, "rgba(141,2,31,0.05)");
+    });
+  }
+  for (let i = 0; i < N0; i++) {
+    const [x, y] = mapI(INS.P[i]);
+    const aff = affSet.has(i);
+    point(x, y, kindOf(INS.before, i), slotBefore.get(INS.before.label[i]) ?? 0, aff ? 1 : 1 - 0.7 * dim);
+    if (aff && showAff >= 0) ring(x, y, 11, C.red, 2.2, P(showAff, 700, 700));
+  }
+  if (showNew >= 0) insNew.forEach((i, k) => {
+    const [x, y] = mapI(INS.P[i]), q = P(showNew, k * 45, 650);
+    tri(x, y - (1 - q) * 18, 8.5 * mix(0.9, 1, q), C.red, q);
+  });
+  if (showAff >= 0) { ctx.globalAlpha = P(showAff, 900, 600); pill(`affected: ${INS.affected.length} of ${N0}`, W / 2, 735, C.red); ctx.globalAlpha = 1; }
+  else if (step === 0) {
+    const lbl = [["P", 3.4], ["Q", 8.6], ["S", 12.9]];
+    for (const [n, xx] of lbl) { const [x] = mapI([xx, 0]); text(n, x, 190, 22, C.grey, "center", "bold"); }
+  }
+}
+
+// ---- scene 3: cores and merge
+function drawMerge(step, t) {
+  const tCore = step === 0 ? t : 1e9, tMerge = step === 1 ? t : step > 1 ? 1e9 : -1;
+  const [sx] = mapI([stripX, 0]);
+  for (let i = 0; i < NI; i++) {
+    const [x, y] = mapI(INS.P[i]);
+    const isNew = i >= N0;
+    let kind = kindOf(INS.after, i), style;
+    const lab = INS.after.label[i];
+    if (lab < 0) { point(x, y, "noise", 0); if (isNew) tri(x, y, 8.5, C.red, 0.35); continue; }
+    // before merge: new points/cores show as red, Q keeps grey
+    const wasQ = !isNew && INS.before.label[i] === qLabel;
+    const dist = Math.abs(x - sx);
+    const kMerge = tMerge < 0 ? 0 : P(tMerge, 200 + dist * 2.6, 500, easeInOut);
+    if (isNew) {
+      const kc = P(tCore, 200, 700);
+      const finalStyle = slotBefore.get(INS.after.label[i]) ?? 0;
+      if (kMerge > 0) { point(x, y, kind, finalStyle, 1); ring(x, y, kind === "core" ? 7 : 4.8, C.red, 2, 1 - kMerge); }
+      else if (kind === "core") disc(x, y, 7 * mix(0.9, 1, kc), mixColor("#E9C7CE", C.red, kc), 1);
+      else tri(x, y, 8.5, C.red, 1);
+      continue;
+    }
+    style = slotBefore.get(INS.before.label[i]) ?? 0;
+    if (wasQ) {
+      const col = mixColor(C.mid, C.ink, kMerge);
+      if (kind === "core") disc(x, y, 7, col); else ring(x, y, 4.8, col, 1.8, 1, C.bg);
+    } else point(x, y, kind, style);
+    if (promSet.has(i)) ring(x, y, 12, C.red, 2.2, P(tCore, 300, 600) * (step === 0 ? 1 : 0.0));
+  }
+  if (step === 0) { ctx.globalAlpha = P(t, 500, 600); pill(`${INS.newCore.length + INS.promoted.length} new core points`, W / 2, 735, C.red); ctx.globalAlpha = 1; }
+  if (step >= 1) { ctx.globalAlpha = tMerge >= 1e9 ? 1 : P(tMerge, 1500, 600); pill("3 clusters → 2", W / 2, 735, C.ink); ctx.globalAlpha = 1; }
+  if (step >= 2) { ctx.globalAlpha = P(t, 0, 600); pill("same as a full rerun ✓", W / 2 + 260, 735, C.ink); ctx.globalAlpha = 1; }
+}
+
+// ---- scene 4: forgetting
+function drawForget(step, t) {
+  const tDel = step === 1 ? t : step > 1 ? 1e9 : -1, tLost = step === 2 ? t : step > 2 ? 1e9 : -1, tQ = step === 3 ? t : -1;
+  for (let i = 0; i < DEL.P.length; i++) {
+    const [x, y] = mapD(DEL.P[i]);
+    if (delSet.has(i)) {
+      if (tDel < 0) { point(x, y, "core", 0); continue; }
+      const k = P(tDel, 0, 700);
+      point(x, y, "core", 0, 1 - k);
+      cross(x, y, 9 * mix(0.9, 1, k), C.red, 3.2, k);
+      continue;
+    }
+    let kind = kindOf(DEL.before, i);
+    if (demSet.has(i) && tLost >= 0) {
+      const k = P(tLost, 200, 700);
+      if (k < 1) disc(x, y, 7, C.ink, 1 - k);
+      ring(x, y, 4.8, C.ink, 1.8, k, C.bg);
+      ring(x, y, 12, C.red, 2.4, k);
+      continue;
+    }
+    point(x, y, kind, 0);
+  }
+  if (tLost >= 0) { ctx.globalAlpha = P(tLost, 700, 600); pill(`lost cores Lₜ: ${DEL.lost.length}`, W / 2, 735, C.red); ctx.globalAlpha = 1; }
+  if (tQ >= 0) {
+    const [x, y] = mapD(DEL.P[DEL.del[0]]); const k = P(tQ, 0, 700);
+    ctx.globalAlpha = k; text("?", x, y - 70 - 8 * (1 - k), 64, C.red, "center", "bold"); ctx.globalAlpha = 1;
+  }
+  if (step === 0) {
+    const [xl] = mapD([2.6, 0]), [xr] = mapD([9.75, 0]);
+    text("small group", xl, 215, 20, C.grey); text("big group", xr, 205, 20, C.grey);
+  }
+}
+
+// ---- scene 5: seeded search
+function drawSearch(step, t) {
+  const roundDur = 900, nR = DEL.rounds.length - 1;
+  const tSeed = step === 0 ? t : 1e9;
+  const tRun = step === 1 ? t : step > 1 ? 1e9 : -1;
+  const tRes = step === 2 ? t : step > 2 ? 1e9 : -1;
+  const tFix = step === 3 ? t : -1;
+  const rf = tRun < 0 ? 0 : Math.min(nR, (tRun - 150) / roundDur);   // fractional round
+  const rNow = Math.max(0, Math.floor(rf)), rFrac = rf - rNow;
+  const snapNow = DEL.rounds[Math.min(nR, rNow)];
+  const frontierNow = new Set(snapNow.frontier);
+  for (let i = 0; i < DEL.P.length; i++) {
+    const [x, y] = mapD(DEL.P[i]);
+    if (delSet.has(i)) { cross(x, y, 9, C.red, 3.2, 0.55); continue; }
+    if (!sCoreSet.has(i)) {                               // non-cores (and lost/demoted ones)
+      if (demSet.has(i)) { ring(x, y, 4.8, tFix >= 0 ? mixColor(C.ink, finalCol(i), P(tFix, 200, 600)) : C.ink, 1.8, 1, C.bg); if (step < 3) ring(x, y, 12, C.red, 2, 0.35); }
+      else if (DEL.before.label[i] < 0) point(x, y, "noise", 0);
+      else {
+        const col = tFix >= 0 ? mixColor(C.ink, finalCol(i), P(tFix, 200, 600)) : C.ink;
+        ring(x, y, 4.8, col, 1.8, 1, C.bg);
+      }
+      continue;
+    }
+    // affected cores: hollow until visited
+    const vr = visitedRound.has(i) ? visitedRound.get(i) : Infinity;
+    const side = sideOf(i);
+    const fillCol = side === "L" ? C.mid : C.ink;
+    const seen = vr === 0 ? (tSeed >= 0 ? P(tSeed, 200, 600) : 0) : (tRun < 0 ? 0 : clamp((rf - (vr - 1)) * 1.6));
+    const neverVisited = vr === Infinity;
+    if (tRes >= 0 && neverVisited && side === "R") {        // right side keeps the old label: fill back in
+      const k = P(tRes, 600 + Math.abs(x - mapD([gapX, 0])[0]) * 1.2, 500);
+      ring(x, y, 6.2, C.line, 1.6, 1 - k, C.bg); disc(x, y, 7, C.ink, k);
+    } else if (seen > 0) disc(x, y, 7 * mix(0.9, 1, seen), mixColor("#FFFFFF", fillCol, seen));
+    else ring(x, y, 6.2, C.line, 1.6, 1, C.bg);
+    if (seedSet.has(i)) ring(x, y, 12.5, C.ink, 2.6, tSeed >= 1e9 ? 1 : P(tSeed, 0, 600));
+    if (tRun >= 0 && tRes < 0 && frontierNow.has(i)) ring(x, y, 11 + 5 * rFrac, C.red, 2.2, 1 - rFrac * 0.6);
+  }
+  if (tRun >= 0 && tFix < 0) {
+    const vis = DEL.rounds[Math.min(nR, rNow)].owner.size, grp = new Set(DEL.rounds[Math.min(nR, rNow)].owner.values()).size;
+    pill(`round ${Math.min(nR, rNow)}  ·  visited ${vis} of ${DEL.sCore.length} cores  ·  ${grp} search${grp > 1 ? "es" : ""}`, W / 2, 735, C.ink, 18);
+  } else if (tFix < 0) { ctx.globalAlpha = P(tSeed, 400, 600); pill(`${DEL.seeds.length} seeds`, W / 2, 735, C.ink); ctx.globalAlpha = 1; }
+  if (tRes >= 0) {
+    const k = P(tRes, 0, 600), [xl] = mapD([2.9, 0]), [xr] = mapD([9.75, 0]);
+    ctx.globalAlpha = k; text("new label", xl, 215, 22, C.ink, "center", "bold"); text("keeps the old label", xr, 200, 22, C.ink, "center", "bold");
+    text("finished piece", xl, 243, 17, C.grey); text("never fully visited", xr, 228, 17, C.grey); ctx.globalAlpha = 1;
+  }
+  if (tFix >= 0) { ctx.globalAlpha = P(tFix, 500, 600); pill("1 cluster → 2  ·  same as a full rerun ✓", W / 2, 735, C.ink); ctx.globalAlpha = 1; }
+}
+
+// ---- scene 6: speed
+const BENCH = [   // results/bench_full.json, N = 100,000, RTX A6000
+  { name: "Add 1 memory", inc: 3.39, rerun: 818.40, x: "241×" },
+  { name: "Forget 1 memory", inc: 4.19, rerun: 821.97, x: "196×" },
+  { name: "Forget 1,000 at once", inc: 305.18, rerun: 814.52, x: "2.7×" },
+];
+function drawSpeed(step, t) {
+  if (step === 0) {
+    const panels = [[60, "Full rerun", false], [820, "Incremental update", true]];
+    const sc = 0.52;
+    for (const [ox, name, inc] of panels) {
+      ctx.fillStyle = C.panel; ctx.beginPath(); ctx.roundRect(ox, 150, 720, 560, 16); ctx.fill();
+      text(name, ox + 360, 185, 26, C.ink, "center", "bold");
+      let lit = 0;
+      for (let i = 0; i < DEL.P.length; i++) {
+        if (!DEL.alive[i]) continue;
+        const [x0, y0] = mapD(DEL.P[i]); const x = ox + 360 + (x0 - W / 2) * sc, y = 450 + (y0 - 445) * sc;
+        const on = inc ? touched.has(i) : true;
+        const delay = inc ? 300 + (Math.abs(DEL.P[i][0] - gapX)) * 90 : 300 + (DEL.P[i][0] - 1) * 110;
+        const k = on ? P(t, delay, 400) : 0;
+        if (k > 0.5) lit++;
+        disc(x, y, 4.6, k > 0 ? mixColor("#D0D0D0", inc ? C.red : C.ink, k) : "#D0D0D0");
+      }
+      text(`${lit} memories checked`, ox + 360, 670, 22, inc ? C.red : C.ink, "center", "bold");
+    }
+    return;
+  }
+  const x0 = 380, wMax = 860, y0 = 250, rowH = 135, full = 841;
+  BENCH.forEach((b, k) => {
+    const y = y0 + k * rowH, q = P(t, k * 220, 900), wr = wMax * (b.rerun / full) * q, wi = Math.max(3, wMax * (b.inc / full)) * q;
+    text(b.name, x0 - 24, y + 30, 24, C.ink, "right", "bold");
+    ctx.fillStyle = "#DADADA"; ctx.fillRect(x0, y, wr, 28);
+    ctx.globalAlpha = q; text(`full rerun ${b.rerun.toFixed(0)} ms`, x0 + wr - 12, y + 14, 17, C.ink, "right"); ctx.globalAlpha = 1;
+    ctx.fillStyle = k < 2 ? C.ink : C.mid; ctx.fillRect(x0, y + 34, wi, 28);
+    ctx.globalAlpha = q; text(`update ${b.inc < 10 ? b.inc.toFixed(1) : b.inc.toFixed(0)} ms`, x0 + wi + 12, y + 48, 17, C.ink, "left"); ctx.globalAlpha = 1;
+    ctx.globalAlpha = P(t, 600 + k * 220, 600);
+    text(b.x + " faster", x0 + wMax + 135, y + 31, k < 2 ? 34 : 26, k < 2 ? C.red : C.grey, "center", "bold");
+    ctx.globalAlpha = 1;
+  });
+}
+
+// ---------------------------------------------------------------- player
+let sc = 0, st = 0, t0 = performance.now(), playing = false, holdUntil = 0;
+const $ = (id) => document.getElementById(id);
+const capEl = $("caption");
+function setScene(s, step = 0) {
+  sc = (s + SCENES.length) % SCENES.length; st = step; t0 = performance.now();
+  const S = SCENES[sc];
+  $("kicker").textContent = S.kicker; $("title").textContent = S.title; $("foot").textContent = S.foot;
+  $("num").textContent = ""; showCaption(S.steps[st].cap);
+  document.querySelectorAll(".dot").forEach((d, k) => d.classList.toggle("on", k === sc));
+  $("pos").textContent = `step ${st + 1}/${S.steps.length}`;
+}
+function showCaption(html) {
+  if (reduce) { capEl.innerHTML = html; return; }
+  capEl.classList.add("out");
+  setTimeout(() => { capEl.innerHTML = html; capEl.classList.remove("out"); }, 140);
+}
+function next() {
+  const S = SCENES[sc];
+  if (st < S.steps.length - 1) { st++; t0 = performance.now(); showCaption(S.steps[st].cap); $("pos").textContent = `step ${st + 1}/${S.steps.length}`; }
+  else if (sc < SCENES.length - 1) setScene(sc + 1);
+  else { playing = false; $("play").textContent = "Play"; }
+}
+function prev() {
+  if (st > 0) { st--; t0 = performance.now(); showCaption(SCENES[sc].steps[st].cap); $("pos").textContent = `step ${st + 1}/${SCENES[sc].steps.length}`; }
+  else if (sc > 0) setScene(sc - 1, SCENES[sc - 1].steps.length - 1);
+}
+function togglePlay() { playing = !playing; $("play").textContent = playing ? "Pause" : "Play"; holdUntil = 0; }
+SCENES.forEach(() => { const d = document.createElement("div"); d.className = "dot"; $("dots").appendChild(d); });
+$("next").onclick = next; $("prev").onclick = prev; $("play").onclick = togglePlay;
+addEventListener("keydown", (e) => {
+  if (e.key === "ArrowRight" || e.key === "PageDown") next();
+  else if (e.key === "ArrowLeft" || e.key === "PageUp") prev();
+  else if (e.key === " ") { e.preventDefault(); togglePlay(); }
+  else if (e.key >= "1" && e.key <= "6") setScene(+e.key - 1);
+  else if (e.key === "h" || e.key === "H") $("bar").classList.toggle("hide");
+  else if (e.key === "f" || e.key === "F") (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen());
+  else if (e.key === "r" || e.key === "R") { t0 = performance.now(); }
+});
+function fit() { const k = $("wrap").clientWidth / W; $("stage").style.transform = `scale(${k})`; }
+addEventListener("resize", fit); fit();
+
+let last = performance.now();
+function frame(now) {
+  const dt = now - last; last = now;
+  if (!reduce) spin += dt * 0.00018;
+  const S = SCENES[sc], step = S.steps[st];
+  const t = reduce ? 1e9 : now - t0;
+  ctx.clearRect(0, 0, W, H); ctx.fillStyle = C.bg; ctx.fillRect(0, 0, W, H);
+  S.draw(st, t);
+  if (playing) {                                             // auto-advance: animation + reading time
+    const read = 2200 + capEl.textContent.length * 38;
+    if (t >= step.dur + read) next();
+  }
+  requestAnimationFrame(frame);
+}
+const q = new URLSearchParams(location.search);
+setScene(+(q.get("scene") || 1) - 1, +(q.get("step") || 1) - 1);
+if (q.get("t")) t0 = performance.now() - +q.get("t");
+if (q.has("nobar")) { $("bar").style.transition = "none"; 0; }
+let idle; addEventListener("mousemove", () => { if (q.has("nobar")) return; $("bar").classList.remove("hide"); clearTimeout(idle); idle = setTimeout(() => 0, 2500); });
+requestAnimationFrame(frame);
+</script>
+
+</html>

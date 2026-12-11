@@ -1,0 +1,836 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Memories That Forget</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700&family=Instrument+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600&display=swap">
+<style>
+  /* Layout: a 1600x900 stage scaled to the window. Text column on the left, the memory sphere on the right. */
+  :root {
+    --bg: #05070F;          /* deep space */
+    --ink: #EEF2FF;         /* main text */
+    --soft: #C3CCE6;        /* captions */
+    --muted: #7F8AA8;       /* labels, HUD */
+    --ice: #8FE3FF;         /* interface accent */
+    --red: #FF3B5C;         /* forgetting */
+    --display: "Bricolage Grotesque", "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
+    --body: "Instrument Sans", "Segoe UI", system-ui, sans-serif;
+    --mono: "JetBrains Mono", "Cascadia Mono", Consolas, monospace;
+    --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+    color-scheme: dark;
+  }
+  html, body { margin: 0; height: 100%; background: var(--bg); overflow: hidden; color: var(--ink); font-family: var(--body); }
+  #wrap { position: fixed; inset: 0; display: grid; place-items: center; background: var(--bg); }
+  #stage { position: relative; width: 1600px; height: 900px; overflow: hidden; background: var(--bg); transform-origin: center center; flex: none; }
+  canvas { position: absolute; inset: 0; width: 1600px; height: 900px; display: block; }
+  #ov { pointer-events: none; }
+  #scrim { position: absolute; inset: 0; pointer-events: none;
+           background: linear-gradient(90deg, rgba(5,7,15,0.94) 0px, rgba(5,7,15,0.82) 470px, rgba(5,7,15,0) 720px); transition: opacity 900ms var(--ease-out); }
+  #panel { position: absolute; left: 92px; top: 112px; width: 520px; }
+  #panel > * { transition: opacity 420ms var(--ease-out), transform 420ms var(--ease-out); }
+  #panel.out > * { opacity: 0; transform: translateY(10px); }
+  #panel.out > #kicker { transform: none; }
+  #kicker { font: 500 14px/1 var(--mono); letter-spacing: 0.16em; text-transform: uppercase; color: var(--ice); display: flex; gap: 14px; align-items: center; }
+  #kicker .bar { width: 34px; height: 1px; background: currentColor; opacity: 0.6; }
+  #title { font: 700 60px/1.0 var(--display); letter-spacing: -0.025em; margin: 20px 0 0; text-wrap: balance; }
+  #caption { font: 400 23px/1.48 var(--body); color: var(--soft); margin: 26px 0 0; text-wrap: pretty; }
+  #caption b { color: var(--ink); font-weight: 600; }
+  #caption .k { font-family: var(--mono); font-size: 0.86em; color: var(--ink); }
+  #legend { display: flex; flex-wrap: wrap; gap: 12px 22px; margin-top: 34px; font: 500 15px/1 var(--body); color: var(--muted); }
+  .chip { display: inline-flex; align-items: center; gap: 9px; }
+  .sw { width: 11px; height: 11px; border-radius: 50%; box-shadow: 0 0 10px currentColor; background: currentColor; }
+  .sw.ring { background: transparent; border: 2px solid currentColor; width: 9px; height: 9px; }
+  .sw.small { width: 7px; height: 7px; }
+  #hud { position: absolute; right: 54px; top: 46px; text-align: right; font: 400 15px/1.75 var(--mono); color: var(--muted);
+         transition: opacity 400ms var(--ease-out); font-variant-numeric: tabular-nums; }
+  #hud b { color: var(--ink); font-weight: 600; }
+  #hud .hl { color: var(--ice); }
+  #foot { position: absolute; left: 92px; bottom: 34px; font: 400 13px/1.4 var(--mono); color: #56607C; max-width: 760px; }
+  #steps { position: absolute; left: 92px; bottom: 84px; display: flex; gap: 26px; font: 500 12px/1 var(--mono); letter-spacing: 0.12em; text-transform: uppercase; color: #46506B; }
+  #steps span { display: flex; gap: 6px; align-items: center; cursor: pointer; transition: color 300ms var(--ease-out); }
+  #steps span.on { color: var(--ice); }
+  #steps i { display: block; width: 18px; height: 2px; background: currentColor; opacity: 0.8; }
+  #prog { position: absolute; left: 0; bottom: 0; height: 2px; width: 0; background: linear-gradient(90deg, rgba(143,227,255,0), var(--ice)); opacity: 0.7; }
+  #bar { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); display: flex; gap: 8px; align-items: center;
+         background: rgba(14,18,34,0.78); backdrop-filter: blur(10px); border: 1px solid rgba(143,227,255,0.16); border-radius: 12px; padding: 7px;
+         font: 500 13px var(--body); color: var(--soft); transition: opacity 300ms var(--ease-out); z-index: 5; }
+  #bar.hide { opacity: 0; pointer-events: none; }
+  #bar button { font: inherit; color: var(--ink); background: rgba(143,227,255,0.08); border: 1px solid rgba(143,227,255,0.18); border-radius: 8px;
+                padding: 7px 13px; cursor: pointer; transition: background 160ms ease, transform 160ms var(--ease-out); }
+  #bar button:active { transform: scale(0.97); }
+  #bar button:focus-visible { outline: 2px solid var(--ice); outline-offset: 2px; }
+  @media (hover: hover) and (pointer: fine) { #bar button:hover { background: rgba(143,227,255,0.18); } }
+  #bar .keys { padding: 0 8px; color: var(--muted); font-family: var(--mono); font-size: 12px; }
+  /* embedded (inside a chat or a page): fit to the width instead of the window */
+  html.embed, html.embed body { height: auto; overflow: visible; background: transparent; }
+  html.embed #wrap { position: relative; inset: auto; width: 100%; aspect-ratio: 16 / 9; display: block; overflow: hidden; border-radius: 10px; }
+  html.embed #stage { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+  html.embed #bar { position: static; transform: none; width: fit-content; margin: 8px 0 0; flex-wrap: wrap; }
+  html.embed #bar.hide { opacity: 1; pointer-events: auto; }
+</style>
+</head>
+<body>
+<div id="wrap"><div id="stage">
+  <canvas id="cv" width="1600" height="900"></canvas>
+  <div id="scrim"></div>
+  <canvas id="ov" width="1600" height="900"></canvas>
+  <div id="panel">
+    <div id="kicker"></div>
+    <h1 id="title"></h1>
+    <p id="caption"></p>
+    <div id="legend"></div>
+  </div>
+  <div id="hud"></div>
+  <div id="steps"></div>
+  <div id="foot"></div>
+  <div id="prog"></div>
+</div></div>
+<div id="bar">
+  <button id="prev" aria-label="Previous step">&larr; Back</button>
+  <button id="play" aria-label="Play or pause">Play</button>
+  <button id="next" aria-label="Next step">Next &rarr;</button>
+  <span class="keys" id="pos"></span>
+  <span class="keys">&larr; &rarr; &middot; space &middot; 1&ndash;5 &middot; F</span>
+</div>
+<script src="engine.js"></script>
+<script>
+"use strict";
+// ======================================================================
+//  Data: everything below is computed by engine.js (the real algorithm)
+// ======================================================================
+const W = ENG.build(), D = W.D, INS = W.ins, DEL = W.de;
+const P = D.P, N = P.length, n0 = D.n0, GROUP = D.group;
+const SB = { label: INS.before.label, core: INS.before.core, nb: INS.before.nb, alive: P.map((_, i) => i < n0) };
+const SI = { label: INS.after.label, core: INS.after.core, nb: INS.after.nb, alive: P.map(() => true) };
+const SD = { label: DEL.after.label, core: DEL.after.core, nb: DEL.after.nb, alive: DEL.alive };
+const dot = ENG.dot, norm = ENG.norm;
+
+const PAL = { A: "#5CC8FF", B: "#FFB547", C: "#9AA6FF", D: "#4FE0B0", E: "#D08BFF", F: "#FF9466", G: "#B5E86A",
+              split: "#FF6FD8", noise: "#4E587A", grey: "#AEB8D8", white: "#FFFFFF", ice: "#8FE3FF", red: "#FF3B5C" };
+const NAME = { A: "Paris trip", B: "Travel", C: "Work", D: "Cooking", E: "Music", F: "Health", G: "Family" };
+const SEEDCOL = ["#7DF9FF", "#A6FFB5", "#FFE07D", "#FF9DE2", "#C9B6FF", "#FFFFFF"];
+const hex = (h) => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
+const C = {}; for (const k in PAL) C[k] = hex(PAL[k]);
+const SEEDC = SEEDCOL.map(hex);
+
+// cluster label -> topic key, per state (majority of the original topics; pieces cut off by a split are "split")
+function keyMap(S, splitLabels) {
+  const cnt = new Map();
+  for (let i = 0; i < N; i++) { const l = S.label[i]; if (!S.alive[i] || l < 0 || !NAME[GROUP[i]]) continue;
+    if (!cnt.has(l)) cnt.set(l, {}); const m = cnt.get(l); m[GROUP[i]] = (m[GROUP[i]] || 0) + 1; }
+  const out = new Map();
+  for (const [l, m] of cnt) out.set(l, Object.keys(m).sort((a, b) => m[b] - m[a])[0]);
+  (splitLabels || []).forEach((l) => out.set(l, "split"));
+  return out;
+}
+const KB = keyMap(SB), KI = keyMap(SI), KD = keyMap(SD, DEL.finishedGroups.map((f) => f.label));
+const colOf = (S, K, i) => (S.label[i] >= 0 ? C[K.get(S.label[i])] : C.noise);
+const kindOf = (S, i) => (S.core[i] ? 2 : S.label[i] >= 0 ? 1 : 0);   // 2 core, 1 border, 0 noise
+
+// links drawn between cores: each core to its 2 nearest core neighbours, plus every link of the new memories
+function linkSet(S) {
+  const seen = new Set(), out = [];
+  const add = (i, j) => { const a = Math.min(i, j), b = Math.max(i, j), k = a * 4096 + b; if (!seen.has(k)) { seen.add(k); out.push([a, b]); } };
+  for (let i = 0; i < N; i++) {
+    if (!S.alive[i] || !S.core[i]) continue;
+    const cn = S.nb[i].filter((j) => S.alive[j] && S.core[j]).sort((a, b) => dot(P[b], P[i]) - dot(P[a], P[i]));
+    cn.slice(0, 2).forEach((j) => add(i, j));
+    if (GROUP[i] === "new") cn.forEach((j) => add(i, j));
+  }
+  return out;
+}
+const LB = linkSet(SB), LI = linkSet(SI), LD = linkSet(SD);
+const keyOfLink = ([a, b]) => a * 4096 + b;
+const LDset = new Set(LD.map(keyOfLink)), LBset = new Set(LB.map(keyOfLink));
+const LInew = LI.filter((l) => !LBset.has(keyOfLink(l)));          // links that appear when memories are added
+const LIgone = LI.filter((l) => !LDset.has(keyOfLink(l)));          // links that break when memories are forgotten
+
+// BFS hop distance over the core graph from a set of start cores
+function hops(S, starts) {
+  const h = new Array(N).fill(-1), q = [];
+  starts.forEach((s) => { h[s] = 0; q.push(s); });
+  for (let k = 0; k < q.length; k++) { const p = q[k];
+    for (const j of S.nb[p]) if (S.alive[j] && h[j] < 0) { h[j] = h[p] + 1; if (S.core[j]) q.push(j); } }
+  return h;
+}
+// colour reveal order in scene 1: from one core of every cluster
+const firstCore = new Map(); for (let i = 0; i < N; i++) if (SB.alive[i] && SB.core[i] && !firstCore.has(SB.label[i])) firstCore.set(SB.label[i], i);
+const HOPB = hops(SB, [...firstCore.values()]);
+// merge wave in scene 2: from the old Travel cores
+const mergedLabel = SI.label[P.findIndex((_, i) => GROUP[i] === "A" && SI.core[i])];
+const HOPM = hops(SI, P.map((_, i) => i).filter((i) => i < n0 && SB.core[i] && KB.get(SB.label[i]) === "B"));
+const changing = P.map((_, i) => i).filter((i) => SI.label[i] === mergedLabel && (GROUP[i] === "new" || (i < n0 && KB.get(SB.label[i]) === "A")));
+const HOPM0 = Math.min(...changing.map((i) => HOPM[i]).filter((h) => h >= 0));
+
+const NEW = INS.newIdx, AFF = new Set(INS.affected), PROMO = new Set(INS.promoted), NEWCORE = new Set(INS.newCore);
+const DELS = new Set(DEL.del), DEMO = new Set(DEL.demoted), DCORE = new Set(DEL.deletedCores), SEEDS = DEL.seeds;
+const affLabel = DEL.affClusters[0];
+const inAff = (i) => SI.label[i] === affLabel;
+// search rounds: first round a core is reached, which earlier frontier core reached it, and the group colour per round
+const ROUNDS = DEL.rounds, NR = ROUNDS.length - 1;
+const visitR = new Array(N).fill(-1), parent = new Array(N).fill(-1);
+ROUNDS.forEach((r, k) => r.frontier.forEach((p) => { if (visitR[p] < 0) visitR[p] = k; }));
+for (let k = 1; k <= NR; k++) for (const q of ROUNDS[k].frontier) {
+  const prev = ROUNDS[k - 1].frontier.filter((p) => SD.nb[q].includes(p));
+  if (prev.length) parent[q] = prev.sort((a, b) => dot(P[b], P[q]) - dot(P[a], P[q]))[0];
+}
+const groupsAt = (k) => new Set(ROUNDS[Math.max(0, Math.min(NR, k))].owner.values()).size;
+const FIN = DEL.finishedGroups[0];                     // the piece that finished: gets a new label
+const visitedTotal = DEL.visited, affCores = DEL.sCore.length, neverVisited = affCores - visitedTotal;
+const touchedIns = NEW.length + INS.affected.length;
+const touchedDel = new Set([...DEL.del, ...DEL.lost, ...ROUNDS[NR].owner.keys(), ...DEL.repaired]).size;
+const clustersI = KI.size, clustersD = KD.size;
+const raysIns = []; for (const i of NEW) for (const j of SI.nb[i]) if (j < n0) raysIns.push([i, j]);
+
+// point used to explain the neighbourhood: a Travel core with a readable number of neighbours, near the topic centre
+const FOCUS = P.map((_, i) => i).filter((i) => SB.core[i] && GROUP[i] === "B" && SB.nb[i].length >= 7 && SB.nb[i].length <= 11)
+  .sort((a, b) => dot(P[b], W.CENTERS.B) - dot(P[a], W.CENTERS.B))[0];
+const centroid = (idx) => { const s = [0, 0, 0]; idx.forEach((i) => { s[0] += P[i][0]; s[1] += P[i][1]; s[2] += P[i][2]; }); return norm(s); };
+const TOPIC = {}; for (const k of Object.keys(NAME)) TOPIC[k] = centroid(P.map((_, i) => i).filter((i) => GROUP[i] === k));
+const MID = W.arcPoint(W.CENTERS.A, W.CENTERS.B, 0.42);
+const PIECE = centroid(P.map((_, i) => i).filter((i) => SD.alive[i] && KD.get(SD.label[i]) === "split"));
+const HOLE = centroid(DEL.del);
+// a visible spot of Travel near the new link (its centre is off screen in the close-up)
+const TRAVEL_EDGE = centroid(P.map((_, i) => i).filter((i) => GROUP[i] === "B" && dot(P[i], W.arcPoint(W.CENTERS.A, W.CENTERS.B, 0.78)) > Math.cos(0.12)));
+
+// per-point random numbers (fixed)
+const R = ENG.rng(7); const RND = P.map(() => [R(), R(), R()]);
+const PART = DEL.del.map(() => Array.from({ length: 16 }, () => [R() * 2 - 1, R() * 2 - 1, R() * 2 - 1, 0.5 + R()]));
+
+// ======================================================================
+//  Steps
+// ======================================================================
+const SCENES = ["Memory bank", "Adding", "Forgetting", "Split search", "Speed"];
+const L = (c, t, ring, small) => `<span class="chip"><span class="sw${ring ? " ring" : ""}${small ? " small" : ""}" style="color:${c}"></span>${t}</span>`;
+const LEG_KIND = L(PAL.B, "core memory") + L(PAL.B, "border", false, true) + L(PAL.noise, "noise", false, true);
+const fmt = (x) => x.toLocaleString("en-US");
+const STEPS = [
+  { id: "intro", scene: 0, anim: 2600, read: 4200, cam: "spin",
+    title: "Memories live on a sphere",
+    caption: `An AI agent stores every memory as a vector of length 1. So every memory is <b>a point on a sphere</b>. Similar memories land close together.`,
+    legend: L(PAL.grey, `${fmt(n0)} stored memories`),
+    hud: () => `memories <b>${fmt(n0)}</b><br>distance <b>cosine</b>` },
+  { id: "eps", scene: 0, anim: 2200, read: 5600, cam: "focus",
+    title: "Who is a neighbour?",
+    caption: `Two memories are neighbours when the angle between them is small: <span class="k">cosine distance ≤ ε</span>. A memory with at least <b>MinPts = ${W.MINPTS}</b> neighbours, itself included, is a <b>core</b> memory.`,
+    legend: L(PAL.white, "this memory") + L(PAL.ice, `its ${SB.nb[FOCUS].length} neighbours`) + L(PAL.ice, "ε circle", true),
+    hud: () => `ε <b>${W.EPS.toFixed(4)}</b> (angle ${(W.THETA * 180 / Math.PI).toFixed(1)}°)<br>MinPts <b>${W.MINPTS}</b><br>neighbours <b>${SB.nb[FOCUS].length + 1}</b> ≥ ${W.MINPTS} → <span class="hl">core</span>` },
+  { id: "clusters", scene: 0, anim: 2600, read: 5600, cam: "spin",
+    title: "Linked cores make a topic",
+    caption: `Neighbouring cores hold hands. Everything linked through cores is <b>one cluster</b>, a topic. Memories next to a core are borders. Lonely ones are noise.`,
+    legend: LEG_KIND,
+    hud: () => `clusters <b>${KB.size}</b><br>cores <b>${SB.core.filter(Boolean).length}</b><br>noise <b>${SB.label.filter((l, i) => i < n0 && l < 0).length}</b>` },
+
+  { id: "arrive", scene: 1, anim: 2400, read: 3600, cam: "bridge",
+    title: "New memories arrive",
+    caption: `The agent learns <b>${NEW.length} new memories</b> at once, landing between the topics <b>${NAME.A}</b> and <b>${NAME.B}</b>.`,
+    legend: L(PAL.A, NAME.A) + L(PAL.B, NAME.B) + L(PAL.white, "new memory"),
+    hud: () => `stored <b>${fmt(n0)}</b><br>new batch <b>${NEW.length}</b>` },
+  { id: "dist", scene: 1, anim: 2000, read: 5800, cam: "bridge",
+    title: "1. Measure distances",
+    caption: `<b>One GPU matrix product</b> measures every new memory against every stored one. Only <b>${INS.affected.length}</b> stored memories are close enough to be affected. The other ${fmt(n0 - INS.affected.length)} are left alone.`,
+    legend: L(PAL.white, "new memory") + L(PAL.ice, "affected memory", true) + L(PAL.noise, "not affected"),
+    hud: () => `distances <b>${NEW.length} × ${fmt(n0)}</b><br>= <b>1</b> matrix product<br>affected <span class="hl">${INS.affected.length}</span>` },
+  { id: "count", scene: 1, anim: 2400, read: 5400, cam: "bridge",
+    title: "2. Update the counts",
+    caption: `Each affected memory adds its new neighbours to its count, <b>one GPU thread per memory</b>. <b>${INS.newCore.length}</b> new memories and <b>${INS.promoted.length}</b> old one now have ${W.MINPTS} or more: they become cores.`,
+    legend: L(PAL.ice, "new core", true) + L(PAL.B, "promoted to core", true) + L(PAL.noise, "still noise"),
+    hud: () => `new cores <b>${INS.newCore.length}</b><br>promoted <b>${INS.promoted.length}</b><br>still noise <b>${NEW.length - INS.newCore.length}</b>` },
+  { id: "merge", scene: 1, anim: 3800, read: 5600, cam: "bridge",
+    title: "3. Merge what now touches",
+    caption: `The new cores link <b>${NAME.A}</b> to <b>${NAME.B}</b>, so the two clusters merge (union-find). Adding memories can only <b>join</b> clusters, never split them.`,
+    legend: L(PAL.B, `${NAME.B} (merged)`) + L(PAL.white, "new link", true),
+    hud: () => `clusters <b>${KB.size} → ${clustersI}</b><br>memories touched <span class="hl">${touchedIns}</span> of ${fmt(N)}` },
+
+  { id: "mark", scene: 2, anim: 1600, read: 3800, cam: "bridge",
+    title: "Now the agent forgets",
+    caption: `It deletes <b>${DEL.del.length} memories</b> in the middle of the new link. Forgetting is the hard part: a cluster can break in two.`,
+    legend: L(PAL.red, "to forget", true),
+    hud: () => `forget <b>${DEL.del.length}</b> memories` },
+  { id: "dissolve", scene: 2, anim: 1800, read: 3600, cam: "bridge",
+    title: "They are gone",
+    caption: `The memories are deleted, and every link through them breaks.`,
+    legend: L(PAL.red, "broken link"),
+    hud: () => `links broken <b>${LIgone.length}</b>` },
+  { id: "lost", scene: 2, anim: 1800, read: 6400, cam: "bridge",
+    title: "Lost cores",
+    caption: `<b>Lost cores</b> are cores that were deleted (<b>${DCORE.size}</b>) plus cores left with fewer than ${W.MINPTS} neighbours (<b>${DEMO.size}</b>). Only a cluster that lost a core can split.`,
+    legend: L(PAL.red, "deleted core") + L(PAL.red, "no longer a core", true),
+    hud: () => `lost cores <b>${DEL.lost.length}</b><br>deleted <b>${DCORE.size}</b> · demoted <b>${DEMO.size}</b>` },
+  { id: "safe", scene: 2, anim: 2600, read: 5200, cam: "wide",
+    title: "Everything else is safe",
+    caption: `The other <b>${clustersI - 1} topics</b> lost no core, so they cannot have changed. The GPU skips them completely.`,
+    legend: L(PAL.B, "may have split") + L(PAL.noise, "skipped"),
+    hud: () => `clusters to check <b>1</b> of ${clustersI}` },
+
+  { id: "seeds", scene: 3, anim: 1600, read: 6400, cam: "bridge",
+    title: "Seeds at the edge of the hole",
+    caption: `<b>Seeds</b> are the ${SEEDS.length} cores right next to a lost core. If the cluster broke, every piece touches the hole, so <b>every piece holds a seed</b>. Checking the seeds is enough.`,
+    legend: L(PAL.white, "seed", true) + L(PAL.red, "lost core", true),
+    hud: () => `seeds <b>${SEEDS.length}</b>` },
+  { id: "search", scene: 3, anim: (NR + 0.4) * 1250, read: 3800, cam: "bridgeL",
+    title: "All searches at once",
+    caption: `One search grows from every seed, <b>all at the same time on the GPU</b>, one matrix product per round. Searches that meet are merged into one.`,
+    legend: SEEDS.map((_, k) => L(SEEDCOL[k], `search ${k + 1}`)).join(""),
+    hud: (t) => { const k = Math.min(NR, Math.floor(t / 1250)); const v = ROUNDS[k].owner.size;
+      return `round <b>${k}</b> of ${NR}<br>searches left <b>${groupsAt(k)}</b><br>cores visited <span class="hl">${v}</span> of ${affCores}`; } },
+  { id: "resolve", scene: 3, anim: 2600, read: 7000, cam: "bridgeL",
+    title: "The cluster split",
+    caption: `The left search stopped growing without meeting the right one, so the cluster <b>split</b>. That piece gets a <b>new label</b>. Only one search is still growing, so we stop early: <b>${neverVisited} of ${affCores}</b> cores are never visited.`,
+    legend: L(PAL.split, `${NAME.A} (new label)`) + L(PAL.B, NAME.B) + L("#7A6A4A", "never visited", false, true),
+    hud: () => `clusters <b>${clustersI} → ${clustersD}</b><br>never visited <span class="hl">${neverVisited}</span> of ${affCores}` },
+
+  { id: "work", scene: 4, anim: 2200, read: 5600, cam: "side",
+    title: "Touch only what changed",
+    caption: `A full rerun of DBSCAN checks every memory again after each change. For a small change, the update only touches the memories near it.`,
+    legend: L(PAL.grey, "full rerun") + L(PAL.ice, "our update"),
+    hud: () => `` },
+  { id: "bench", scene: 4, anim: 2600, read: 7400, cam: "side",
+    title: "Measured on a real GPU",
+    caption: `<b>100,000 memories</b> on an RTX A6000, same result as a full GPU rerun every time. Forgetting picks its method by itself: a small cluster is just rebuilt, a big one gets the <b>parallel seed search</b>. Forgetting 1,000 at once touches most memories, so the gain shrinks.`,
+    legend: L(PAL.grey, "full GPU rerun") + L(PAL.ice, "our update"),
+    hud: () => `` },
+  { id: "end", scene: 4, anim: 2000, read: 6000, cam: "spinEnd",
+    title: "Memory that can forget",
+    caption: `Add or forget memories, and the topics stay <b>exactly right</b>, without starting over. Inserting only joins clusters. Forgetting re-checks only the clusters that lost a core, with a parallel seed search for the big ones.`,
+    legend: L(PAL.split, NAME.A) + L(PAL.B, NAME.B) + L(PAL.C, NAME.C) + L(PAL.D, NAME.D),
+    hud: () => `exact vs full rerun <b>yes</b><br>checked with <b>scikit-learn</b>` },
+];
+// results/bench_full.json, N = 100,000; the forget rows say which method the auto rule used
+const BENCH = [ { name: "Add 1 memory", how: "insert: 3 steps", ours: 3.39, full: 818.40, x: "241×" },
+                { name: "Forget 1 memory", how: "auto: rebuild the 1 cluster that lost a core", ours: 4.19, full: 821.97, x: "196×" },
+                { name: "Forget 100 at once", how: "auto: parallel seed search, 4 rounds", ours: 22.82, full: 823.62, x: "36×" },
+                { name: "Forget 1,000 at once", how: "auto: rebuild, 87% of memories affected", ours: 305.18, full: 814.52, x: "2.7×" } ];
+
+// ======================================================================
+//  Camera
+// ======================================================================
+function camFor(f, zoom, cx, cy, spin, tilt) {
+  const yaw = Math.atan2(-f[0], f[2]), h = Math.hypot(f[0], f[2]), pitch = Math.atan2(f[1], h);
+  return { yaw, pitch: pitch + (tilt || 0), zoom, cx, cy, spin: spin || 0 };
+}
+const CAMS = {
+  spin: camFor(ENG.dir(-10, 14), 1.0, 1030, 455, 0.00007, -0.12),
+  focus: camFor(P[FOCUS], 2.3, 1080, 470, 0, 0),
+  bridge: camFor(MID, 1.8, 1110, 455, 0, 0),
+  bridgeL: camFor(W.arcPoint(W.CENTERS.A, W.CENTERS.B, 0.55), 1.38, 1090, 460, 0, 0),
+  wide: camFor(ENG.dir(-25, 22), 1.05, 1030, 460, 0, -0.1),
+  side: camFor(ENG.dir(-10, 14), 1.05, 1120, 470, 0.00005, -0.12),
+  spinEnd: camFor(ENG.dir(-10, 14), 1.0, 1030, 455, 0.00007, -0.12),
+};
+let camFrom = null, cam = null;
+const RAD = 300, DEPTH = 3.4;
+const lerp = (a, b, k) => a + (b - a) * k;
+const angLerp = (a, b, k) => { let d = b - a; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI; return a + d * k; };
+function camAt(step, t) {
+  const c = CAMS[STEPS[step].cam];
+  const target = { ...c, yaw: c.yaw + c.spin * t };
+  if (!camFrom) return target;
+  const k = easeInOut(clamp(t / 1700));
+  return { yaw: angLerp(camFrom.yaw, target.yaw, k), pitch: lerp(camFrom.pitch, target.pitch, k), zoom: lerp(camFrom.zoom, target.zoom, k),
+           cx: lerp(camFrom.cx, target.cx, k), cy: lerp(camFrom.cy, target.cy, k) };
+}
+function project(v, s) {                 // v on the unit sphere, s = radial scale
+  const x0 = v[0] * s, y0 = v[1] * s, z0 = v[2] * s;
+  const cy = Math.cos(cam.yaw), sy = Math.sin(cam.yaw);
+  const x = x0 * cy + z0 * sy, z = -x0 * sy + z0 * cy;
+  const cp = Math.cos(cam.pitch), sp = Math.sin(cam.pitch);
+  const y = y0 * cp - z * sp, z2 = y0 * sp + z * cp;
+  const k = DEPTH / (DEPTH - z2), r = RAD * cam.zoom;
+  return [cam.cx + x * r * k, cam.cy - y * r * k, z2, k];
+}
+
+// ======================================================================
+//  Drawing helpers
+// ======================================================================
+const cv = document.getElementById("cv"); let ctx = cv.getContext("2d");
+const DPR = Math.min(2, window.devicePixelRatio || 1);
+cv.width = 1600 * DPR; cv.height = 900 * DPR; ctx.scale(DPR, DPR);
+const ov = document.getElementById("ov"), octx = ov.getContext("2d");
+ov.width = 1600 * DPR; ov.height = 900 * DPR; octx.scale(DPR, DPR);
+const clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x));
+const easeOut = (x) => 1 - Math.pow(1 - x, 4);
+const easeInOut = (x) => (x < 0.5 ? 8 * x * x * x * x : 1 - Math.pow(-2 * x + 2, 4) / 2);
+const prog = (t, delay, dur, f = easeOut) => f(clamp((t - delay) / dur));
+const mix = (a, b, k) => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k];
+const rgba = (c, a) => `rgba(${c[0] | 0},${c[1] | 0},${c[2] | 0},${a})`;
+const sprites = new Map();
+function glowSprite(c) {
+  const key = ((c[0] >> 3) << 10) | ((c[1] >> 3) << 5) | (c[2] >> 3);
+  let s = sprites.get(key); if (s) return s;
+  s = document.createElement("canvas"); s.width = s.height = 64; const g = s.getContext("2d");
+  const gr = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+  gr.addColorStop(0, rgba(c, 1)); gr.addColorStop(0.16, rgba(c, 0.75)); gr.addColorStop(0.42, rgba(c, 0.16)); gr.addColorStop(1, rgba(c, 0));
+  g.fillStyle = gr; g.fillRect(0, 0, 64, 64); sprites.set(key, s); return s;
+}
+const depthA = (z) => 0.13 + 0.87 * clamp((z + 0.18) / 0.36);
+// stars
+const SR = ENG.rng(99); const STARS = Array.from({ length: 260 }, () => [SR() * 1600, SR() * 900, SR() * 1.3 + 0.2, SR(), SR() * 6.28]);
+
+function drawBackground(now) {
+  ctx.globalCompositeOperation = "source-over";
+  ctx.fillStyle = "#05070F"; ctx.fillRect(0, 0, 1600, 900);
+  let g = ctx.createRadialGradient(1180, 180, 0, 1180, 180, 900);
+  g.addColorStop(0, "rgba(40,90,140,0.20)"); g.addColorStop(1, "rgba(40,90,140,0)"); ctx.fillStyle = g; ctx.fillRect(0, 0, 1600, 900);
+  g = ctx.createRadialGradient(300, 820, 0, 300, 820, 800);
+  g.addColorStop(0, "rgba(110,60,170,0.16)"); g.addColorStop(1, "rgba(110,60,170,0)"); ctx.fillStyle = g; ctx.fillRect(0, 0, 1600, 900);
+  for (const [x, y, r, b, ph] of STARS) {
+    const tw = reduced ? 0.7 : 0.55 + 0.45 * Math.sin(now * 0.0011 + ph);
+    ctx.fillStyle = `rgba(200,220,255,${(0.15 + 0.5 * b) * tw})`; ctx.beginPath(); ctx.arc(x, y, r, 0, 6.283); ctx.fill();
+  }
+}
+function drawSphere(front, alpha) {
+  const r = RAD * cam.zoom * DEPTH / Math.sqrt(DEPTH * DEPTH - 1);
+  const [cx, cy] = [cam.cx, cam.cy];
+  ctx.globalCompositeOperation = "source-over";
+  if (!front) {
+    const g = ctx.createRadialGradient(cx - r * 0.35, cy - r * 0.4, r * 0.05, cx, cy, r);
+    g.addColorStop(0, `rgba(30,48,88,${0.34 * alpha})`); g.addColorStop(0.75, `rgba(10,16,34,${0.55 * alpha})`); g.addColorStop(1, `rgba(24,48,92,${0.5 * alpha})`);
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(cx, cy, r, 0, 6.283); ctx.fill();
+    const rim = ctx.createRadialGradient(cx, cy, r * 0.94, cx, cy, r * 1.16);
+    rim.addColorStop(0, `rgba(143,227,255,${0.22 * alpha})`); rim.addColorStop(1, "rgba(143,227,255,0)");
+    ctx.fillStyle = rim; ctx.beginPath(); ctx.arc(cx, cy, r * 1.16, 0, 6.283); ctx.fill();
+  }
+  // latitude and longitude lines
+  ctx.lineWidth = 1;
+  const line = (fn) => {
+    let prev = null;
+    for (let k = 0; k <= 96; k++) {
+      const v = fn(k / 96 * 6.2832); const p = project(v, 1);
+      const vis = front ? p[2] >= 0 : p[2] < 0;
+      if (vis && prev) { ctx.strokeStyle = `rgba(143,190,255,${(front ? 0.075 : 0.03) * alpha})`; ctx.beginPath(); ctx.moveTo(prev[0], prev[1]); ctx.lineTo(p[0], p[1]); ctx.stroke(); }
+      prev = vis ? p : null;
+    }
+  };
+  for (let la = -60; la <= 60; la += 30) { const c = Math.cos(la * Math.PI / 180), s = Math.sin(la * Math.PI / 180); line((a) => [c * Math.sin(a), s, c * Math.cos(a)]); }
+  for (let lo = 0; lo < 180; lo += 30) { const L0 = lo * Math.PI / 180; line((a) => [Math.cos(a) * Math.sin(L0), Math.sin(a), Math.cos(a) * Math.cos(L0)]); }
+}
+function drawPoint(x, y, z, k, col, a, kind, size) {
+  if (a <= 0.003 || x < -40 || x > 1640 || y < -40 || y > 940) return;
+  const da = depthA(z), A = a * da;
+  const base = (kind === 2 ? 3.9 : kind === 1 ? 2.9 : 2.0) * (0.62 + 0.38 * cam.zoom) * k * (size || 1);
+  ctx.globalCompositeOperation = "lighter";
+  ctx.globalAlpha = clamp(A * (kind === 2 ? 0.9 : kind === 1 ? 0.6 : 0.35));
+  const g = base * (kind === 2 ? 7 : 5.5);
+  ctx.drawImage(glowSprite(col), x - g / 2, y - g / 2, g, g);
+  ctx.globalCompositeOperation = "source-over";
+  ctx.globalAlpha = clamp(A);
+  ctx.fillStyle = rgba(kind === 2 ? mix(col, [255, 255, 255], 0.32) : col, 1);
+  ctx.beginPath(); ctx.arc(x, y, kind === 2 ? base * 0.62 : base * 0.5, 0, 6.283); ctx.fill();
+  ctx.globalAlpha = 1;
+}
+function ring(v, rpx, col, a, width, dash) {
+  const p = project(v, 1); if (a <= 0.003) return;
+  ctx.globalCompositeOperation = "source-over";
+  ctx.strokeStyle = rgba(col, a * depthA(p[2])); ctx.lineWidth = width || 2;
+  if (dash) ctx.setLineDash(dash);
+  ctx.beginPath(); ctx.arc(p[0], p[1], rpx * p[3], 0, 6.283); ctx.stroke(); ctx.setLineDash([]);
+}
+function cross(v, s, col, a) {
+  const p = project(v, 1); if (a <= 0.003) return; s *= p[3];
+  ctx.globalCompositeOperation = "source-over"; ctx.strokeStyle = rgba(col, a); ctx.lineWidth = 2.6; ctx.lineCap = "round";
+  ctx.beginPath(); ctx.moveTo(p[0] - s, p[1] - s); ctx.lineTo(p[0] + s, p[1] + s); ctx.moveTo(p[0] + s, p[1] - s); ctx.lineTo(p[0] - s, p[1] + s); ctx.stroke();
+}
+function link(i, j, col, a, k, width) {   // k = how much of the line is drawn, from i towards j
+  if (a <= 0.003) return;
+  const p = project(P[i], 1), q = project(P[j], 1); const z = Math.min(p[2], q[2]);
+  const kk = k === undefined ? 1 : k; if (kk <= 0) return;
+  ctx.globalCompositeOperation = "lighter";
+  ctx.strokeStyle = rgba(col, a * depthA(z)); ctx.lineWidth = (width || 1.3) * (0.7 + 0.3 * cam.zoom);
+  ctx.beginPath(); ctx.moveTo(p[0], p[1]); ctx.lineTo(p[0] + (q[0] - p[0]) * kk, p[1] + (q[1] - p[1]) * kk); ctx.stroke();
+}
+function label(v, text, sub, col, a, dx, dy) {
+  if (a <= 0.01) return; const p = project(v, 1); if (p[2] < -0.05) return;
+  const x = p[0] + (dx || 0), y = p[1] + (dy || 0);
+  ctx.globalCompositeOperation = "source-over"; ctx.globalAlpha = a;
+  ctx.strokeStyle = rgba(col, 0.5); ctx.lineWidth = 1;
+  if (dx || dy) { ctx.beginPath(); ctx.moveTo(p[0], p[1]); ctx.lineTo(x, y); ctx.stroke(); ctx.beginPath(); ctx.arc(p[0], p[1], 2.5, 0, 6.283); ctx.fillStyle = rgba(col, 0.9); ctx.fill(); }
+  ctx.font = "600 17px 'Instrument Sans', 'Segoe UI', sans-serif"; ctx.textBaseline = "bottom";
+  const al = (dx || 0) < 0 ? "right" : "left"; ctx.textAlign = al;
+  const ox = dx || dy ? (al === "left" ? 6 : -6) : 0;
+  ctx.shadowColor = "rgba(3,5,12,0.95)"; ctx.shadowBlur = 8;
+  ctx.fillStyle = rgba(col, 1); ctx.fillText(text, x + ox, y - 3); ctx.fillText(text, x + ox, y - 3);
+  if (sub) { ctx.font = "400 13px 'JetBrains Mono', Consolas, monospace"; ctx.fillStyle = "rgba(205,212,236,0.92)"; ctx.textBaseline = "top"; ctx.fillText(sub, x + ox, y + 3); ctx.fillText(sub, x + ox, y + 3); }
+  ctx.shadowBlur = 0;
+  ctx.globalAlpha = 1; ctx.textAlign = "left";
+}
+function capPolygon(c, theta) {
+  const [u, v] = W.basis(c), out = [];
+  for (let k = 0; k <= 64; k++) { const a = k / 64 * 6.2832, s = Math.sin(theta), co = Math.cos(theta);
+    out.push(project(norm([c[0] * co + (u[0] * Math.cos(a) + v[0] * Math.sin(a)) * s, c[1] * co + (u[1] * Math.cos(a) + v[1] * Math.sin(a)) * s,
+                           c[2] * co + (u[2] * Math.cos(a) + v[2] * Math.sin(a)) * s]), 1)); }
+  return out;
+}
+
+// ======================================================================
+//  One frame = a pure function of (step, t)
+// ======================================================================
+function drawPoints(vis) {
+  // vis(i) -> null or {col, a, kind, size, s (radial scale)}
+  const list = [];
+  for (let i = 0; i < N; i++) { const v = vis(i); if (!v) continue; const p = project(P[i], v.s || 1); list.push([p, v]); }
+  list.sort((a, b) => a[0][2] - b[0][2]);
+  for (const [p, v] of list) drawPoint(p[0], p[1], p[2], p[3], v.col, v.a, v.kind, v.size);
+}
+const linkCol = (S, K, i) => colOf(S, K, i);
+
+function frame(step, t, now) {
+  cam = camAt(step, t);
+  drawBackground(now);
+  const id = STEPS[step].id;
+  const sphA = id === "work" || id === "bench" ? 0.2 : 1;
+  drawSphere(false, sphA);
+  const fn = DRAW[id]; fn(t, sphA);
+  drawSphere(true, sphA);
+  octx.clearRect(0, 0, 1600, 900);
+  if (OVER[id]) { const keep = ctx; ctx = octx; try { OVER[id](t); } finally { ctx = keep; } }
+}
+
+const DRAW = {
+  intro(t) {
+    drawPoints((i) => { if (!SB.alive[i]) return null;
+      const k = prog(t, RND[i][0] * 1500, 1200);
+      return { col: C.grey, a: k, kind: SB.core[i] ? 2 : 1, size: 0.9, s: 0.35 + 0.65 * k }; });
+  },
+  eps(t) {
+    const nb = new Set(SB.nb[FOCUS]); const k = prog(t, 500, 900);
+    drawPoints((i) => { if (!SB.alive[i]) return null;
+      if (i === FOCUS) return { col: C.white, a: 1, kind: 2, size: 1 + 0.5 * prog(t, 0, 600) };
+      if (nb.has(i)) return { col: mix(C.grey, C.ice, k), a: 1, kind: SB.core[i] ? 2 : 1, size: 1 + 0.2 * k };
+      return { col: C.grey, a: 1 - 0.55 * prog(t, 0, 700), kind: SB.core[i] ? 2 : 1, size: 0.9 }; });
+    const cap = capPolygon(P[FOCUS], W.THETA), kc = prog(t, 200, 900);
+    ctx.globalCompositeOperation = "source-over";
+    ctx.beginPath(); cap.forEach((p, n) => (n ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1])));
+    ctx.fillStyle = rgba(C.ice, 0.07 * kc); ctx.fill(); ctx.strokeStyle = rgba(C.ice, 0.75 * kc); ctx.lineWidth = 1.6; ctx.setLineDash([6, 6]); ctx.stroke(); ctx.setLineDash([]);
+    for (const j of nb) link(FOCUS, j, C.ice, 0.5 * k, prog(t, 500 + RND[j][1] * 400, 600), 1.2);
+    // radius marker
+    const e = cap[16]; const c0 = project(P[FOCUS], 1);
+    ctx.globalAlpha = kc; ctx.strokeStyle = rgba(C.ice, 0.9); ctx.lineWidth = 1.2; ctx.beginPath(); ctx.moveTo(c0[0], c0[1]); ctx.lineTo(e[0], e[1]); ctx.stroke();
+    ctx.font = "italic 600 22px 'Instrument Sans', serif"; ctx.fillStyle = rgba(C.ice, 1); ctx.fillText("ε", (c0[0] + e[0]) / 2 + 6, (c0[1] + e[1]) / 2 - 6);
+    ctx.globalAlpha = 1;
+    label(P[FOCUS], `${SB.nb[FOCUS].length + 1} memories inside`, `≥ ${W.MINPTS} → core`, C.white, prog(t, 1300, 600), 150, -170);
+  },
+  clusters(t) {
+    const kOf = (i) => (HOPB[i] < 0 ? 1 : prog(t, 200 + HOPB[i] * 120 + RND[i][1] * 80, 700));
+    for (const l of LB) { const k = Math.min(kOf(l[0]), kOf(l[1])); link(l[0], l[1], colOf(SB, KB, l[0]), 0.42 * k); }
+    drawPoints((i) => { if (!SB.alive[i]) return null; const k = kOf(i), kind = kindOf(SB, i);
+      return { col: mix(C.grey, colOf(SB, KB, i), k), a: kind === 0 ? 1 - 0.35 * k : 1, kind: k > 0.5 ? kind : SB.core[i] ? 2 : 1, size: kind === 0 ? 0.9 : 1 }; });
+    const a = prog(t, 1700, 700);
+    for (const key of Object.keys(NAME)) label(TOPIC[key], NAME[key], null, C[key], a, 34, -34);
+  },
+  arrive(t) {
+    baseState(SB, KB, LB, 1, (i) => (i < n0 ? 1 : 0));
+    drawNew(t, 1);
+    label(TOPIC.A, NAME.A, "topic A", C.A, prog(t, 200, 600), -40, -70);
+    label(TRAVEL_EDGE, NAME.B, "topic B", C.B, prog(t, 200, 600), -30, -170);
+  },
+  dist(t) {
+    const kd = prog(t, 0, 700);
+    baseState(SB, KB, LB, 1, (i) => (i >= n0 ? 0 : AFF.has(i) ? 1 : 1 - 0.75 * kd));
+    raysIns.forEach(([i, j], n) => link(i, j, C.ice, 0.55, prog(t, 250 + (n % 40) * 22, 650), 1.1));
+    drawNew(1e9, 1);
+    for (const j of AFF) ring(P[j], 7, C.ice, 0.85 * prog(t, 700 + RND[j][0] * 500, 500), 1.4);
+  },
+  count(t) {
+    baseState(SB, KB, LB, 1, (i) => (i >= n0 ? 0 : AFF.has(i) ? 1 : 0.25), (i) => (PROMO.has(i) && prog(t, 1300, 400) > 0.5 ? 2 : null));
+    raysIns.forEach(([i, j]) => link(i, j, C.ice, 0.25 * (1 - prog(t, 0, 900)), 1, 1.1));
+    drawPoints((i) => { if (i < n0) return null;
+      const pop = NEWCORE.has(i) ? prog(t, 300 + (i - n0) * 70, 500) : 0;
+      return { col: NEWCORE.has(i) ? mix(C.white, C.ice, pop) : mix(C.white, C.noise, prog(t, 300, 800)), a: 1,
+               kind: NEWCORE.has(i) ? 2 : pop > 0 ? 2 : 1, size: 1 + 0.35 * pop }; });
+    for (const i of NEWCORE) { const k = prog(t, 300 + (i - n0) * 70, 700, (x) => x); ring(P[i], 5 + 18 * k, C.ice, 0.9 * (1 - k), 1.6); ring(P[i], 8, C.ice, 0.55 * prog(t, 300 + (i - n0) * 70, 400), 1.3); }
+    for (const i of PROMO) { const k = prog(t, 1300, 800, (x) => x); ring(P[i], 5 + 22 * k, C.B, 1 - k, 2); ring(P[i], 9, C.B, 0.9 * prog(t, 1300, 400), 1.8);
+      label(P[i], "now a core", "old memory, +new neighbours", C.B, prog(t, 1500, 500), 90, 110); }
+  },
+  merge(t) {
+    const und = prog(t, 0, 800);
+    const colI = (i) => { if (SI.label[i] !== mergedLabel || !changing.includes(i)) return i < n0 ? colOf(SB, KB, i) : C.noise;
+      const from = i >= n0 ? C.ice : C.A; const h = HOPM[i] < 0 ? 0 : HOPM[i] - HOPM0;
+      return mix(from, C.B, prog(t, 500 + h * 260, 700)); };
+    const aOf = (i) => (i >= n0 ? 1 : AFF.has(i) ? 1 : 0.25 + 0.75 * und);
+    for (const l of LB) link(l[0], l[1], colI(l[0]), 0.42 * Math.min(aOf(l[0]), aOf(l[1])));
+    for (const l of LInew) { const h = Math.min(HOPM[l[0]], HOPM[l[1]]) - HOPM0; const k = prog(t, 250 + Math.max(0, h) * 260, 600);
+      link(l[0], l[1], mix(C.white, colI(l[0]), prog(t, 900 + Math.max(0, h) * 260, 600)), 0.75 * k, 1, 1.6); }
+    drawPoints((i) => ({ col: colI(i), a: aOf(i), kind: kindOf(SI, i), size: i >= n0 && SI.core[i] ? 1.15 : 1 }));
+    const kl = prog(t, 2400, 700);
+    label(TRAVEL_EDGE, NAME.B, `now includes ${NAME.A}`, C.B, kl, -30, -170);
+  },
+  mark(t) {
+    const pulse = 0.5 + 0.5 * Math.sin(t * 0.008);
+    afterInsert((i) => (DELS.has(i) ? mix(C.B, C.red, prog(t, 200, 500)) : null));
+    for (const i of DELS) { ring(P[i], 9 + 4 * pulse, C.red, 0.9 * prog(t, 200, 500), 2); }
+    label(HOLE, `forget ${DEL.del.length} memories`, null, C.red, prog(t, 500, 500), -20, -130);
+  },
+  dissolve(t) {
+    const kd = prog(t, 100, 700);
+    for (const l of LI) { const gone = !LDset.has(keyOfLink(l)); const col = gone ? mix(colOf(SI, KI, l[0]), C.red, prog(t, 0, 300)) : colOf(SI, KI, l[0]);
+      link(l[0], l[1], col, gone ? 0.85 * (1 - prog(t, 500, 900)) : 0.42, 1, gone ? 1.5 : 1.3); }
+    drawPoints((i) => { if (DELS.has(i)) return kd >= 1 ? null : { col: C.red, a: 1 - kd, kind: 2, size: 1 + 0.6 * kd };
+      return { col: colOf(SI, KI, i), a: 1, kind: kindOf(SI, i) }; });
+    DEL.del.forEach((i, n) => PART[n].forEach(([x, y, z, sp]) => {
+      const k = prog(t, 100, 1400); if (k <= 0 || k >= 1) return;
+      const d = 0.09 * sp * k, v = [P[i][0] + x * d, P[i][1] + y * d, P[i][2] + z * d], p = project(v, 1 + 0.12 * k * sp);
+      drawPoint(p[0], p[1], p[2], p[3], mix(C.red, C.white, k * 0.5), (1 - k) * 0.9, 1, 0.8);
+    }));
+  },
+  lost(t) {
+    afterDelete(t, (i) => (DEMO.has(i) ? mix(C.B, C.red, prog(t, 600, 500)) : null), (i) => (DEMO.has(i) ? (prog(t, 600, 500) > 0.5 ? 1 : 2) : null));
+    lostMarks(t, 1);
+  },
+  safe(t) {
+    const kd = prog(t, 400, 900);
+    for (const l of LD) { const aff = inAff(l[0]); link(l[0], l[1], aff ? C.B : mix(colOf(SI, KI, l[0]), C.noise, kd), aff ? 0.42 : 0.42 * (1 - 0.6 * kd)); }
+    drawPoints((i) => { if (!SD.alive[i]) return null; const aff = inAff(i);
+      return { col: aff ? (DEMO.has(i) ? C.red : C.B) : mix(colOf(SI, KI, i), C.noise, kd), a: aff ? 1 : 1 - 0.45 * kd, kind: kindOf(SD, i) }; });
+    lostMarks(1e9, 1);
+    label(TOPIC.B, NAME.B, "lost a core: check it", C.B, prog(t, 1200, 600), 70, -110);
+    let n = 0; for (const key of ["C", "D", "E", "F", "G"]) label(TOPIC[key], NAME[key], "no lost core: skip", C.grey, prog(t, 1500 + 150 * n++, 600), 30, -40);
+  },
+  seeds(t) {
+    afterDelete(t, (i) => (DEMO.has(i) ? C.red : inAff(i) ? mix(C.B, [70, 58, 40], prog(t, 0, 700)) : null), null, (i) => (inAff(i) || DEMO.has(i) ? 1 : 0.35));
+    lostMarks(1e9, 0.8);
+    const pulse = 0.5 + 0.5 * Math.sin(t * 0.006);
+    SEEDS.forEach((s, k) => { const a = prog(t, 400 + k * 200, 500);
+      ring(P[s], 10 + 3 * pulse, SEEDC[k], 0.95 * a, 2.2); ring(P[s], 16 + 6 * pulse, SEEDC[k], 0.25 * a, 1.2); });
+    drawPoints((i) => (SEEDS.includes(i) ? { col: C.white, a: prog(t, 400, 500), kind: 2, size: 1.4 } : null));
+    label(HOLE, "the hole", "lost cores", C.red, prog(t, 900, 600), -30, 130);
+  },
+  search(t) {
+    const RD = 1250, k = Math.min(NR, Math.floor(t / RD)), f = clamp((t - k * RD) / (RD * 0.8));
+    drawSearch(t, k, f, 0);
+  },
+  resolve(t) {
+    drawSearch(t, NR, 1, 1);
+  },
+  work(t, a) { worldEnd(t, a); },
+  bench(t, a) { worldEnd(t, a); },
+  end(t) { worldEnd(t, 1); const a = prog(t, 600, 800);
+    label(PIECE, NAME.A, "new label", C.split, a, -50, -60); label(TOPIC.B, NAME.B, null, C.B, a, 60, -110); },
+};
+
+// state helpers ---------------------------------------------------------
+function baseState(S, K, LS, la, alphaOf, kindOverride) {
+  for (const l of LS) { const a = Math.min(alphaOf(l[0]), alphaOf(l[1])); link(l[0], l[1], colOf(S, K, l[0]), 0.42 * a * la); }
+  drawPoints((i) => { if (!S.alive[i]) return null; const a = alphaOf(i); if (a <= 0) return null;
+    const ko = kindOverride && kindOverride(i);
+    return { col: colOf(S, K, i), a, kind: ko !== null && ko !== undefined ? ko : kindOf(S, i) }; });
+}
+function drawNew(t, a) {
+  drawPoints((i) => { if (i < n0) return null; const n = i - n0;
+    const k = prog(t, 200 + n * 85, 1300, (x) => 1 - Math.pow(1 - x, 3));
+    if (k <= 0) return null;
+    return { col: C.white, a: a * clamp(k * 1.6), kind: 2, size: 1.05, s: 1 + 1.3 * (1 - k) }; });
+  if (t < 1e8) for (const i of NEW) { const n = i - n0; const k = prog(t, 200 + n * 85, 1300, (x) => 1 - Math.pow(1 - x, 3));
+    if (k <= 0 || k >= 1) continue; const p = project(P[i], 1 + 1.3 * (1 - k)), q = project(P[i], 1 + 1.3 * (1 - Math.max(0, k - 0.18)));
+    ctx.globalCompositeOperation = "lighter"; const g = ctx.createLinearGradient(q[0], q[1], p[0], p[1]);
+    g.addColorStop(0, "rgba(255,255,255,0)"); g.addColorStop(1, "rgba(200,240,255,0.7)");
+    ctx.strokeStyle = g; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(q[0], q[1]); ctx.lineTo(p[0], p[1]); ctx.stroke(); }
+}
+function afterInsert(colOverride) {
+  for (const l of LI) link(l[0], l[1], colOf(SI, KI, l[0]), 0.42);
+  drawPoints((i) => { const c = colOverride(i); return { col: c || colOf(SI, KI, i), a: 1, kind: kindOf(SI, i), size: c && DELS.has(i) ? 1.2 : 1 }; });
+}
+// after deletion, but before the split is known: colours of the merged cluster, cores of the new state
+function afterDelete(t, colOverride, kindOverride, alphaOf) {
+  for (const l of LD) { const a = alphaOf ? Math.min(alphaOf(l[0]), alphaOf(l[1])) : 1; link(l[0], l[1], inAff(l[0]) ? C.B : colOf(SI, KI, l[0]), 0.42 * a); }
+  drawPoints((i) => { if (!SD.alive[i]) return null; const c = colOverride(i), ko = kindOverride && kindOverride(i);
+    return { col: c || (inAff(i) ? C.B : colOf(SI, KI, i)), a: alphaOf ? alphaOf(i) : 1, kind: ko !== null && ko !== undefined ? ko : kindOf(SD, i) }; });
+}
+function lostMarks(t, a) {
+  DEL.deletedCores.forEach((i, n) => { cross(P[i], 6, C.red, a * prog(t, 200 + n * 150, 400)); });
+  DEL.demoted.forEach((i, n) => { ring(P[i], 9, C.red, a * prog(t, 700 + n * 150, 400), 2); });
+  if (t < 1e8) {
+    const d = DEL.deletedCores[0], m = DEL.demoted[0];
+    label(P[d], "deleted core", null, C.red, prog(t, 500, 500), -40, -120);
+    if (m !== undefined) label(P[m], "too few neighbours now", `count ${DEL.after.count[m]} < ${W.MINPTS}`, C.red, prog(t, 1000, 500), -30, 150);
+  }
+}
+function drawSearch(t, k, f, res) {
+  // k = current round, f = progress of the current round (0..1), res = resolve step
+  const own = ROUNDS[k].owner, prevOwn = ROUNDS[Math.max(0, k - 1)].owner;
+  const colG = (g) => SEEDC[g % SEEDC.length];
+  const fin = new Set(); if (res) for (const [p, g] of ROUNDS[NR].owner) if (g === FIN.group) fin.add(p);
+  const kr = res ? prog(t, 300, 1200) : 0, kn = res ? prog(t, 1400, 900) : 0;
+  const cOf = (i) => {
+    if (!SD.alive[i]) return null;
+    if (!inAff(i)) return colOf(SI, KI, i);
+    if (res) { const target = KD.get(SD.label[i]) === "split" ? C.split : C.B;
+      const vis = ROUNDS[NR].owner.has(i);
+      if (fin.has(i) || SD.label[i] === FIN.label) return mix(vis ? colG(ROUNDS[NR].owner.get(i)) : [70, 58, 40], C.split, kr);
+      if (vis) return mix(colG(ROUNDS[NR].owner.get(i)), C.B, kr);
+      return mix([70, 58, 40], [122, 106, 74], kn); }
+    const vr = visitR[i];
+    if (vr >= 0 && vr < k) return colG(own.get(i));
+    if (vr === k) { const g0 = colG(own.get(i)); return mix([70, 58, 40], g0, k === 0 ? 1 : clamp(f * 1.4 - 0.3)); }
+    return [70, 58, 40];
+  };
+  const dimNow = (i) => (res ? !ROUNDS[NR].owner.has(i) && SD.label[i] !== FIN.label : visitR[i] < 0 || visitR[i] > k);
+  const aOf = (i) => (!SD.alive[i] ? 0 : inAff(i) ? (dimNow(i) ? 0.55 : 1) : 0.35);
+  for (const l of LD) { const a = Math.min(aOf(l[0]), aOf(l[1])); if (inAff(l[0])) {
+      const both = (x) => (res ? (dimNow(x) ? 0 : 1) : visitR[x] >= 0 && visitR[x] < k ? 1 : 0);
+      link(l[0], l[1], cOf(l[0]), 0.16 + 0.3 * Math.min(both(l[0]), both(l[1])));
+    } else link(l[0], l[1], colOf(SI, KI, l[0]), 0.42 * a); }
+  // the search tree: parent -> child links grow during the round
+  if (!res) for (let i = 0; i < N; i++) { const vr = visitR[i]; if (vr < 1 || vr > k || parent[i] < 0) continue;
+    const g = own.get(i); const kk = vr < k ? 1 : f;
+    link(parent[i], i, colG(g), vr === k ? 0.95 : 0.6, kk, vr === k ? 2.4 : 1.6); }
+  drawPoints((i) => { const c = cOf(i); if (!c) return null;
+    const vr = visitR[i], fresh = !res && vr === k && k > 0 ? 1 + 0.5 * Math.sin(Math.PI * clamp(f)) : 1;
+    return { col: c, a: aOf(i), kind: kindOf(SD, i), size: SEEDS.includes(i) ? 1.35 : fresh }; });
+  lostMarks(1e9, 0.7);
+  SEEDS.forEach((s, n) => ring(P[s], 11, res ? C.white : colG(own.get(s)), res ? 0.5 * (1 - kr) : 0.9, 2));
+  if (res) {
+    label(PIECE, `${NAME.A}`, "finished alone: new label", C.split, prog(t, 1200, 600), 30, -120);
+    const grow = P.map((_, i) => i).filter((i) => ROUNDS[NR].owner.has(i) && ROUNDS[NR].owner.get(i) !== FIN.group);
+    label(centroid(grow), NAME.B, "still growing: keeps its label", C.B, prog(t, 1500, 600), 40, -200);
+    const far = P.map((_, i) => i).filter((i) => inAff(i) && SD.core[i] && !ROUNDS[NR].owner.has(i));
+    label(centroid(far), `${neverVisited} cores never visited`, "we stopped early", [220, 200, 160], prog(t, 2000, 600), -40, 170);
+  }
+}
+function worldEnd(t, a) {
+  for (const l of LD) link(l[0], l[1], colOf(SD, KD, l[0]), 0.42 * a);
+  drawPoints((i) => (SD.alive[i] ? { col: colOf(SD, KD, i), a, kind: kindOf(SD, i) } : null));
+}
+
+// overlays drawn on top (scene 5 charts) --------------------------------
+const OVER = {
+  work(t) {
+    const rows = [
+      { name: `Add ${NEW.length} memories`, full: N, ours: touchedIns },
+      { name: `Forget ${DEL.del.length} memories`, full: N - DEL.del.length, ours: touchedDel },
+    ];
+    const x0 = 790, y0 = 250, cols = 36, sp = 9.2;
+    glass(t, 740, 170, 740, 540);
+    rows.forEach((r, ri) => {
+      const y = y0 + ri * 250;
+      ctx.font = "600 18px 'Instrument Sans', 'Segoe UI', sans-serif"; ctx.fillStyle = "#EEF2FF"; ctx.textBaseline = "alphabetic"; ctx.textAlign = "left";
+      ctx.globalAlpha = prog(t, 100 + ri * 300, 500); ctx.fillText(r.name, x0, y - 20); ctx.globalAlpha = 1;
+      [["full rerun", r.full, C.grey, 0], ["our update", r.ours, C.ice, 1]].forEach(([nm, n, col, side]) => {
+        const bx = x0 + side * 360, total = r.full, k = prog(t, 300 + ri * 300 + side * 500, 1300, (x) => x);
+        for (let d = 0; d < total; d++) {
+          const cx = bx + (d % cols) * sp, cy = y + Math.floor(d / cols) * sp;
+          const lit = d < n && d / total < k;
+          ctx.fillStyle = lit ? rgba(col, side ? 1 : 0.8) : "rgba(120,135,170,0.16)"; ctx.beginPath(); ctx.arc(cx, cy, 2.6, 0, 6.283); ctx.fill();
+        }
+        ctx.font = "500 15px 'JetBrains Mono', Consolas, monospace"; ctx.fillStyle = rgba(col, 1);
+        ctx.globalAlpha = prog(t, 900 + ri * 300 + side * 500, 500);
+        ctx.fillText(`${nm}: ${fmt(n)}`, bx, y + Math.ceil(total / cols) * sp + 18); ctx.globalAlpha = 1;
+      });
+    });
+  },
+  bench(t) {
+    const x0 = 790, y0 = 232, wmax = 560;
+    glass(t, 740, 160, 740, 580); ctx.textAlign = "left";
+    BENCH.forEach((b, i) => {
+      const y = y0 + i * 132, a = prog(t, 150 + i * 350, 600), kw = prog(t, 400 + i * 350, 1400, easeOut);
+      ctx.globalAlpha = a;
+      ctx.font = "600 18px 'Instrument Sans', 'Segoe UI', sans-serif"; ctx.fillStyle = "#EEF2FF"; ctx.fillText(b.name, x0, y);
+      ctx.font = "600 30px 'Bricolage Grotesque', 'Segoe UI', sans-serif"; ctx.fillStyle = PAL.ice; ctx.textAlign = "right";
+      ctx.fillText(b.x + " faster", x0 + wmax + 100, y + 4); ctx.textAlign = "left";
+      // full rerun bar
+      ctx.fillStyle = "rgba(174,184,216,0.55)"; roundRect(x0, y + 14, wmax * (b.full / 822) * kw, 14, 7); ctx.fill();
+      ctx.font = "500 14px 'JetBrains Mono', Consolas, monospace"; ctx.fillStyle = "rgba(195,204,230,0.9)";
+      ctx.fillText(`full rerun ${b.full.toFixed(2)} ms`, x0, y + 48);
+      ctx.fillStyle = "rgba(143,227,255,0.8)"; ctx.fillText(b.how, x0 + 250, y + 48);
+      // ours
+      const wo = Math.max(3, wmax * (b.ours / 822) * kw);
+      const g = ctx.createLinearGradient(x0, 0, x0 + wo, 0); g.addColorStop(0, "#5CC8FF"); g.addColorStop(1, "#8FE3FF");
+      ctx.fillStyle = g; ctx.shadowColor = "rgba(143,227,255,0.8)"; ctx.shadowBlur = 12; roundRect(x0, y + 56, wo, 14, 7); ctx.fill(); ctx.shadowBlur = 0;
+      ctx.fillStyle = PAL.ice; ctx.fillText(`ours ${b.ours.toFixed(2)} ms`, x0 + Math.max(wo, 3) + 12, y + 68);
+      ctx.globalAlpha = 1;
+    });
+  },
+};
+function glass(t, x, y, w, h) {
+  ctx.globalCompositeOperation = "source-over"; ctx.globalAlpha = prog(t, 0, 600);
+  roundRect(x, y, w, h, 18); ctx.fillStyle = "rgba(9,13,28,0.72)"; ctx.fill();
+  ctx.strokeStyle = "rgba(143,227,255,0.14)"; ctx.lineWidth = 1; ctx.stroke(); ctx.globalAlpha = 1;
+}
+function roundRect(x, y, w, h, r) { r = Math.min(r, w / 2, h / 2); ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r); ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath(); }
+
+// ======================================================================
+//  Player
+// ======================================================================
+const $ = (id) => document.getElementById(id);
+const q = new URLSearchParams(location.search);
+const reduced = window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
+const START = window.START || {};
+let step = clamp(parseInt(q.get("step") || START.step || "0", 10) || 0, 0, STEPS.length - 1) | 0;
+let tStart = performance.now() - (parseFloat(q.get("t") || START.t || "0") || 0);
+let playing = false;
+if (q.has("nobar") || START.nobar) $("bar").style.display = "none";
+if (q.has("embed") || window.EMBED) document.documentElement.classList.add("embed");
+
+$("steps").innerHTML = SCENES.map((s, k) => `<span data-k="${k}"><i></i>${k + 1} ${s}</span>`).join("");
+$("steps").addEventListener("click", (e) => { const s = e.target.closest("span"); if (s) go(STEPS.findIndex((x) => x.scene === +s.dataset.k)); });
+$("foot").textContent = `Toy data: ${fmt(N)} memories on a 3D sphere (real embeddings have 64 to 768 dimensions). Every frame is the real algorithm; all states match scikit-learn DBSCAN.`;
+
+function setText(first) {
+  const S = STEPS[step], panel = $("panel");
+  const apply = () => {
+    $("kicker").innerHTML = `<span>${String(S.scene + 1).padStart(2, "0")}</span><span class="bar"></span><span>${SCENES[S.scene]}</span>`;
+    $("title").textContent = S.title; $("caption").innerHTML = S.caption; $("legend").innerHTML = S.legend || "";
+    panel.classList.remove("out");
+  };
+  if (first || reduced) apply(); else { panel.classList.add("out"); setTimeout(apply, 260); }
+  [...$("steps").children].forEach((el, k) => el.classList.toggle("on", k === S.scene));
+  $("pos").textContent = `${step + 1} / ${STEPS.length}`;
+}
+function go(n) {
+  n = Math.max(0, Math.min(STEPS.length - 1, n)); if (n === step) return;
+  camFrom = cam ? { ...cam } : null; step = n; tStart = performance.now(); setText(false);
+}
+function loop(now) {
+  let t = Math.max(0, now - tStart); const S = STEPS[step];
+  if (reduced) t = Math.max(t, S.anim + 1800);
+  frame(step, t, now);
+  $("hud").innerHTML = S.hud(t);
+  $("prog").style.width = (100 * (step + clamp(t / (S.anim + S.read))) / STEPS.length).toFixed(2) + "%";
+  if (playing && t > S.anim + S.read) { if (step < STEPS.length - 1) go(step + 1); else togglePlay(false); }
+  requestAnimationFrame(loop);
+}
+function togglePlay(v) {
+  playing = v === undefined ? !playing : v;
+  // at the very end, Play starts again from the beginning
+  if (playing && step === STEPS.length - 1 && performance.now() - tStart > STEPS[step].anim + STEPS[step].read) go(0);
+  $("play").textContent = playing ? "Pause" : "Play";
+}
+$("prev").onclick = () => go(step - 1); $("next").onclick = () => go(step + 1); $("play").onclick = () => togglePlay();
+addEventListener("keydown", (e) => {
+  if (e.key === "ArrowRight" || e.key === "PageDown") go(step + 1);
+  else if (e.key === "ArrowLeft" || e.key === "PageUp") go(step - 1);
+  else if (e.key === " ") { e.preventDefault(); togglePlay(); }
+  else if (e.key >= "1" && e.key <= "5") go(STEPS.findIndex((x) => x.scene === +e.key - 1));
+  else if (e.key === "f" || e.key === "F") { if (!document.fullscreenElement) document.documentElement.requestFullscreen?.().catch(() => {}); else document.exitFullscreen?.(); }
+  else if (e.key === "h" || e.key === "H") $("bar").classList.toggle("hide");
+});
+// drag to turn the sphere a little
+let drag = null;
+cv.addEventListener("pointerdown", (e) => { drag = [e.clientX, e.clientY]; });
+addEventListener("pointerup", () => { drag = null; });
+addEventListener("pointercancel", () => { drag = null; });
+addEventListener("blur", () => { drag = null; });
+addEventListener("pointermove", (e) => {
+  if (drag && !(e.buttons & 1)) drag = null;
+  if (drag && cam) { const dx = e.clientX - drag[0], dy = e.clientY - drag[1]; drag = [e.clientX, e.clientY];
+    for (const k in CAMS) { CAMS[k].yaw += dx * 0.004; CAMS[k].pitch = clamp(CAMS[k].pitch + dy * 0.004, -1.4, 1.4); } camFrom = null; }
+  if (document.documentElement.classList.contains("embed") || q.has("nobar")) return;
+  $("bar").classList.remove("hide"); clearTimeout(idle); idle = setTimeout(() => $("bar").classList.add("hide"), 2500);
+});
+let idle = setTimeout(() => $("bar").classList.add("hide"), 3500);
+function fit() {
+  const st = $("stage");
+  if (document.documentElement.classList.contains("embed")) { st.style.transform = `scale(${$("wrap").clientWidth / 1600})`; return; }
+  st.style.transform = `scale(${Math.min(innerWidth / 1600, innerHeight / 900)})`;
+}
+addEventListener("resize", fit); fit();
+setText(true);
+cam = camAt(step, 0);
+if (q.has("play")) togglePlay(true);
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>

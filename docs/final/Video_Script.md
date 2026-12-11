@@ -1,101 +1,108 @@
 # Video script
 
-Speaker notes from Final_Presentation.pptx, one section per slide. Read them while the slide is on screen; times are rough targets.
-Estimated length: about 16 minutes.
-
+Speaker notes from Final_Presentation.pptx, one section per slide.
+About 10 minutes (1361 words at about 140 words per minute). The appendix is not read.
 
 ## Slide 1: Title
 
-About 20 seconds. Hello, I am Salomon Diei from DICE Lab. This is my final presentation for the parallel data mining project: GPU fully dynamic DBSCAN for AI agent memory. In the proposal the clusters were only updated when memories were added. The final version also handles memories being forgotten, on the GPU.
+Hello everyone, I am Salomon Diei from DICE Lab. Today I am going to present my final project, which is about GPU fully dynamic DBSCAN for AI agent memory. Fully dynamic means that memories can be added and also forgotten, and the clusters have to stay correct after every change.
 
 ## Slide 2: Outline
 
-About 15 seconds. Five parts: the background, how I answered the mid-term feedback, the algorithm and its parallelization, the results, and the conclusion. An appendix at the end explains how to run the program.
+The presentation is going to be in six parts. First I will explain the background, then the problem and what already exists. After that, I will show how I update the clusters and how this runs in parallel on the GPU. Then I will show the experiments, and I will finish with the conclusion.
 
-## Slide 3: AI Agent
+## Slide 3: AI Agent Memory
 
-About 35 seconds. Start at the goal. The task agent, a language model, acts in the environment and receives observations. Before acting, it retrieves the top-K entries from its memory bank that are most similar to the goal. After each episode a new entry is added, so the memory bank is the only part of the system that keeps growing. That growing memory is the data we analyze in this project.
+So, my research focus is AI agent memory. An AI agent is a system, usually based on an LLM, that receives a goal and has to do actions to reach it. To do these actions well, the agent uses a memory bank that contains its past experiences. Every time it needs to act, it looks in this memory for the most similar experiences and uses them. Each memory is stored as a vector of numbers, called an embedding, and two memories with a similar meaning have similar vectors.
 
-## Slide 4: The Problem
+## Slide 4: Grouping Memories with DBSCAN
 
-About 45 seconds. To keep memory organized, we cluster related experiences. But memory keeps growing. Grey dots are existing memories, red triangles a new batch; the plot is a 2D illustration. Re-clustering from scratch after each batch means a store of one million memories is processed again for only one thousand new ones. Our research question is whether we can update the clusters incrementally on the GPU, faster, while getting exactly the same clusters as a full rerun. In the final version the question also covers forgetting: memories that are removed from the bank.
+When the memory grows, we want to organize it into topics, and for this I use DBSCAN. In DBSCAN, two memories are neighbours when their distance is smaller than epsilon. If a memory has at least MinPts neighbours, we call it a core memory. Core memories that are neighbours end up in the same cluster. A memory that is next to a core joins its cluster, and a memory that is alone is noise. DBSCAN fits memory well, because we do not need to know the number of topics in advance.
 
-## Slide 5: DBSCAN
+## Slide 5: Adding and Forgetting
 
-About 45 seconds. DBSCAN groups memories by density, so we do not need to know the number of topics, and isolated memories stay unclustered. The first formula is the neighborhood of x: all memories within distance epsilon. The second says x is a core point if it has at least MinPts neighbors, counting itself. Clusters are connected core points plus the border points next to them. The distance is cosine distance, which compares the direction of two embeddings.
+The memory of an agent is not fixed, because two things happen all the time. First, the agent adds a new memory after every task. Second, the agent also forgets memories, because the memory has a limited size, and because some memories become old or wrong. After every one of these changes, the clusters have to be correct again.
 
-## Slide 6: Existing Work
+## Slide 6: Outline
 
-About 45 seconds. Incremental DBSCAN is old. Ester and colleagues gave exact insertion and deletion in 1998, but as a sequential algorithm on a disk index. Gan and Tao showed in 2017 that exact dynamic DBSCAN has no efficient worst-case guarantee in three or more dimensions, so newer dynamic methods are approximate. On the GPU, G-DBSCAN, FDBSCAN and cuML all cluster a fixed dataset: any change means running again from scratch. To my knowledge, no published GPU method handles deletions exactly. That is the gap I work on.
+Now let's move to the second part, which is the problem and what already exists.
 
-## Slide 7: Mid-term Feedback
+## Slide 7: The Problem
 
-About 50 seconds. After the mid-term presentation, the professor wrote: if the same research or implementation already exists, do not just reproduce it, add a feature. That was right. Incremental insertion and deletion exist on the CPU, and GPU DBSCAN exists. So I kept insertion as the base, and added the part that no GPU method has: deletion, where a cluster can split, plus a forgetting rule. The rest of the talk shows this part.
+The usual way to keep the clusters correct is to run DBSCAN again on the whole memory after every change. For example, if we have one million memories and one thousand new ones arrive, we process all of them again, even though almost nothing changed. So my research question is whether the GPU can update the clusters faster than this, and still give exactly the same result.
 
-## Slide 8: The Gap
+## Slide 8: What Already Exists
 
-About 35 seconds. This is the same agent picture as before. The missing arrow is forgetting: agents remove old or useless memories, and the bank must stay clustered. Insertion only joins clusters, so union-find is enough. Deletion can cut a cluster in two, and union-find cannot split. This is the part I designed for the GPU.
+DBSCAN was proposed in 1996. In 1998, the same authors showed how to add and delete points exactly without starting over, but their method runs on the CPU and handles one point at a time. Newer dynamic methods are faster, but they are only approximate. There are also fast DBSCAN programs on the GPU, but they always start from scratch. As far as I know, no GPU method can forget memories exactly, and this is the gap I worked on.
 
-## Slide 9: Incremental DBSCAN
+## Slide 9: Mid-term Feedback
 
-About 45 seconds. Plain DBSCAN recomputes everything. Incremental DBSCAN uses one fact: a new memory can only change memories within epsilon of it. That set is the affected set A_t in the formula. Only those memories are re-checked, and everything else keeps its label. In the illustration, 5 of 123 existing memories are affected. The update then has three steps: compute distances to the new batch, recount neighbors to update core points, and merge clusters that new core points connect. These three steps are what we parallelize next. On the GPU, distances are tiles of one matrix product and each thread updates its own neighbor count; only the merge step needs coordination, through a shared union-find with atomic operations.
+After the mid-term presentation, the professor told me not to just reproduce existing work, but to add a new feature. So I added exact forgetting on the GPU. Forgetting is the hard part, because it can split a cluster in two, so I designed a parallel search to detect these splits.
 
-## Slide 10: Example: a Split
+## Slide 10: Outline
 
-About 30 seconds. Here is why deletion is harder. On the left, one cluster: two groups joined by a thin bridge. The agent forgets three memories in the middle of the bridge, the red crosses. Now the two groups no longer touch: one cluster became two. An update must detect this exactly, and without reclustering everything.
+In the third part, I will explain the update rules, first for adding and then for forgetting.
 
-## Slide 11: Deletion
+## Slide 11: Adding Memories
 
-About 50 seconds. When a batch R_t is forgotten, I first subtract it from the neighbor counts. A core point that was removed, or that now has fewer than MinPts neighbors, is a lost core: the set L_t. Only clusters that contain a lost core can change. Inside them, the seeds Z_t are the remaining cores next to a lost core. Every piece of a split cluster must contain a seed, because it used to connect to the rest through a lost core. So it is enough to check which seeds can still reach each other.
+Let's start with adding. The important idea is that a new memory can only change the memories that are close to it. In this example, eight new memories arrive, and only seven of the stored memories are close enough to be affected. So first we compute the distances, then we update the neighbour counts, and finally we merge the clusters that are now connected. Here, the blue and the orange clusters become one. Adding can merge clusters, but it can never split them.
 
-## Slide 12: Parallel Split Search
+## Slide 12: Why Forgetting Is Hard
 
-About 60 seconds. This is the core of my contribution. One search starts from every seed, and all searches grow at the same time: each round is one matrix product between the frontier and the cores of the affected clusters. When two searches meet, their seeds are merged with the same parallel union-find as insertion. A cluster is resolved as soon as one group is left, which means no split, or when at most one group is still growing. Then every finished group is a separate piece and gets a new label, and the growing group keeps the old label. So the large side of a split is never fully visited. In this example the search stops after three rounds.
+Forgetting is harder. In this picture we have one cluster, made of two groups joined by a thin line of memories. When we forget the three memories in the middle, the two groups are no longer connected, so the cluster splits in two. Merging is easy to do in parallel, but a split is much harder to detect.
 
-## Slide 13: GPU Deletion
+## Slide 13: Where Can a Cluster Split?
 
-About 45 seconds. The same four steps, mapped to the GPU like insertion. Distances and counting are fully parallel, one row of a matrix product per forgotten memory and one thread per stored memory. The split search needs coordination: searches can reach the same point in the same round, so the claim uses an atomic minimum, and meeting searches are merged with union-find. Border repair only touches points next to a lost or relabelled core.
+So where can a cluster split? A cluster can only split if it lost a core memory, so we can skip all the other clusters. Then we look at the cores that are right next to the lost ones. I call them seeds. If the cluster split, every piece contains at least one seed, so we only need to check whether the seeds are still connected.
 
-## Slide 14: Five Versions
+## Slide 14: Outline
 
-About 35 seconds. The proposal had four versions; the final project has five. A, scikit-learn on the CPU, is the reference answer. B is the full rerun on the GPU. C is my CPU implementation of the 1998 incremental rules, used as a second correctness check. D is GPU insertion and E is GPU deletion. The main speed comparison is E and D against B, because all three run on the same GPU.
+Now let's move to the fourth part, which is how all of this runs in parallel on the GPU.
 
-## Slide 15: Borrowed vs Mine
+## Slide 15: What Runs in Parallel
 
-About 45 seconds. To be clear about what is mine. Borrowed: the DBSCAN definition, the incremental update rules from 1998, the general GPU idea of distances as matrix products and union-find for merging, and the libraries PyTorch and scikit-learn. Mine: the deletion algorithm on the GPU, with the seeded parallel split search, and the auto rule that picks between that search and a plain rebuild; the GPU implementation of insertion; the forgetting window and fallback rule; and the tests that compare every update with a full rerun. The speedups in the results are measured for my parts, E and D, against a full GPU rerun.
+On the GPU, all the distances between the new memories and the stored memories are computed as one big matrix multiplication, so thousands of threads work at the same time. Then each memory updates its own neighbour count, also in parallel. The only step that needs coordination is the merging, and for that I use a parallel union-find.
 
-## Slide 16: Correctness
+## Slide 16: Parallel Seed Search
 
-About 40 seconds. First, are the clusters right? Every incremental update was compared with a full DBSCAN rerun: core points, noise points and the grouping. Sixteen unit tests, a random stress stream of 336 mixed steps, every benchmark setting five times, the sliding window and the demo. There were zero mismatches, and the adjusted Rand index on core points was exactly one everywhere. I also broke one step on purpose, and the checker caught it, so the check itself works.
+This slide shows my main contribution, the parallel seed search. We start one search from each seed, and all the searches grow at the same time, round by round. When two searches meet, we know they are in the same piece, so we merge them. When only one search is still growing, we can stop, and each finished search becomes a new cluster. In this example, the right part of the cluster is never visited, and this is where we save time.
 
-## Slide 17: Scaling
+## Slide 17: Outline
 
-About 50 seconds. The main metric is the time to add or forget one batch, compared with a full GPU rerun on the same GPU. Here the bank grows from 5,000 to 100,000 memories. A full rerun grows roughly with N squared, while an incremental update only looks at the neighbors of the batch, so the gap widens. At 100,000 memories, adding one memory is 241 times faster and forgetting one is 196 times faster than a full GPU rerun. Large deletions, a thousand at once, stay only two to three times faster, because they affect most of the clusters.
+Now let's move to the fifth part, which is the experiments.
 
-## Slide 18: Split Search vs Rebuild
+## Slide 18: Experimental Setup
 
-About 60 seconds. Now my split search. When a cluster may have split, there are two ways to find out. Rebuild relabels the whole affected cluster. The seeded search grows only from the seeds and stops early. I measured both. The seeded search wins when topics are large and only a few memories are forgotten: up to 1.9 times faster. When topics are small, or when many seeds exist, rebuild is cheaper, because every search round has a fixed GPU cost. So neither is always best. The auto rule picks one per batch from two numbers: the affected cores and the seeds. It was within 15 percent of the faster mode in 20 of 24 settings.
+In the experiments, I compare my update with a full DBSCAN run on the same GPU, which is the baseline. I also use scikit-learn as the reference, to check that my results are exactly right. The speedup is the time of the full run divided by the time of my update. I tested on synthetic memories, up to one hundred thousand, and on real text.
 
-## Slide 19: Break-even and Fallback
+## Slide 19: Correctness
 
-About 40 seconds. Incremental updates only pay off while the batch is small compared with the bank. Adding stays faster even at 70 percent of the bank. Forgetting reaches break-even at about 40 percent, and at 70 percent it is half as fast as starting over. That is why the fallback exists: above 30 percent the program reruns from scratch, which brought the 70 percent case from 20 milliseconds down to 11.
+First, I checked that the results are correct. After every update, I compared my clusters with scikit-learn, and they had the same cores, the same noise, and the same groups. I did this in sixteen tests and in a long stream of adding and forgetting steps, and there was not a single mismatch. I also added a bug on purpose, and the check caught it, so the check really works.
 
-## Slide 20: Agent Memory Stream
+## Slide 20: Faster as Memory Grows
 
-About 35 seconds. Finally the agent scenario: a window of 20,000 memories. Each step forgets the oldest 500 and adds the newest 500. A full GPU rerun per step costs about 50 milliseconds. The incremental update costs about 21 milliseconds, 2.4 times faster, steady over 30 steps, and the final clusters are exact. The fallback never fired, because 500 is only 2.5 percent of the bank.
+Now the speed. When we change one memory at a time, the full run gets slower as the memory grows, but my update stays around three to four milliseconds. With one hundred thousand memories, adding is 241 times faster, and forgetting is 196 times faster.
 
-## Slide 21: Real Text Embeddings
+## Slide 21: Many Changes at Once
 
-About 50 seconds. All results so far used synthetic memories, so I repeated the experiment on real text: 18,144 posts from the 20 Newsgroups corpus, embedded with the sentence model MiniLM into 384 dimensions, in random arrival order. With epsilon 0.40, DBSCAN finds 50 topic clusters. Adding is about 15 times faster than a full GPU rerun. Forgetting one memory is 48 times faster, because a random post is usually noise and nothing has to be rechecked. Forgetting 10 to 1,000 posts is 6 to 9 times faster. With a larger epsilon the clusters are bigger, and forgetting gains drop to 4 to 6 times. Every update was still exact, and the stream of forget 200, add 200 ran 4.7 times faster.
+When many memories change at once, adding stays fast, and it is still 52 times faster for a thousand memories. Forgetting gains less, 36 times for a hundred memories and only 2.7 times for a thousand, because forgetting that many memories affects most of the clusters.
 
-## Slide 22: Embedding Dimension
+## Slide 22: An Agent's Memory Stream
 
-About 30 seconds. Real embedding models produce 384 to 768 dimensions, more than my main experiments. I repeated them at 64, 128, 384 and 768 dimensions with 40,000 memories. A full rerun gets slower with the dimension, from 132 to 346 milliseconds, while a small update stays at 3 to 5 milliseconds. So the speedup grows: at 768 dimensions, adding one memory is 99 times and forgetting one 89 times faster.
+This is the agent scenario. The agent keeps twenty thousand memories, and at every step it forgets the 500 oldest and adds 500 new ones. In this case, my update is 2.4 times faster than a full run, and the clusters are always correct.
 
-## Slide 23: Conclusion
+## Slide 23: Real Text
 
-About 60 seconds. To answer the question from the proposal: yes. GPU incremental DBSCAN updates the clusters faster than a full rerun and gives exactly the same clusters, also when memories are forgotten. Following the mid-term feedback, I did not stop at reproducing incremental insertion: I added exact deletion on the GPU, with a split search, an auto rule and a fallback. It also held on real sentence embeddings. The limits: one GPU, deletion gains shrink for large batches, and the auto rule thresholds were tuned on synthetic data. Next steps would be memories from a running agent and a custom CUDA kernel to cut the fixed cost per search round. Thank you.
+I also tested on real text, with about eighteen thousand forum posts. Every update was still correct. Adding was 8 to 16 times faster, and forgetting was 6 to 48 times faster.
 
-## Slide 24: Appendix: How to Run
+## Slide 24: Outline
 
-Appendix. These are the commands to install, test and benchmark the program. They are also in the README of the source code.
+Now let's move to the last part, which is what I did myself and the conclusion.
+
+## Slide 25: Borrowed vs Mine
+
+I borrowed DBSCAN itself, the 1998 update rules, and the general GPU ideas of matrix multiplication and union-find. What is mine is exact forgetting on the GPU with the parallel seed search, the GPU code, and the tests that check every update.
+
+## Slide 26: Conclusion
+
+To conclude, the GPU can update the clusters after adding and forgetting much faster than starting over, and with exactly the same result. The main limit is that forgetting many memories at once gains less, and on a small memory, the old CPU method can be faster. Thank you for your attention.
